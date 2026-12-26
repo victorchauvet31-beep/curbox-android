@@ -54,7 +54,11 @@ data class SettingsChangeDelayConfig(
      * it is unlocked, on top of [delayMinutes]. The name is from when Curbox had its own lock, and
      * stays so the choice saved back then still loads.
      */
-    val requireTamperProtectionOff: Boolean = false
+    val requireTamperProtectionOff: Boolean = false,
+    /** Own rules by [GatedSettingsField] name. A setting without one follows the delay above. */
+    val fieldRules: Map<String, LockRule> = emptyMap(),
+    /** Salted hash of the secret password, see [LockPassword]. Empty until one is set. */
+    val passwordHash: String = ""
 ) {
     companion object {
         /** No wait by default; the gate only defers changes once the user picks a duration. */
@@ -80,9 +84,12 @@ data class SettingsChangeDelayConfig(
 }
 
 /**
- * Whether a change that weakens a rule would be held back right now, by the delay or by the lock.
+ * Whether a change that weakens [field] would be held back right now, by its rule or by the lock.
+ * With no [field], whether anything at all would be.
  * [isLocked] comes from [neth.iecal.curbox.utils.AntiUninstallBridge.isLocked].
  */
-fun Settings.holdsWeakerChanges(isLocked: Boolean): Boolean =
-    (settingsChangeDelayConfig2.isEnabled && settingsChangeDelayConfig2.delayMinutes > 0) ||
-        settingsChangeDelayConfig2.isHeldByLock(isLocked)
+fun Settings.holdsWeakerChanges(isLocked: Boolean, field: GatedSettingsField? = null): Boolean {
+    val config = settingsChangeDelayConfig2
+    val fields = if (field != null) listOf(field) else GatedSettingsField.values().toList()
+    return config.isHeldByLock(isLocked) || fields.any { config.ruleFor(it).isActive }
+}

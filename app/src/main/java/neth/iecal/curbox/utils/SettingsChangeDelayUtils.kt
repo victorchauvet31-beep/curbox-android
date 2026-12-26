@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import neth.iecal.curbox.CrashLogger
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.GatedSettingsField
+import neth.iecal.curbox.data.models.LOCK_RULE_PREFIX
+import neth.iecal.curbox.data.models.PASSWORD_RESET_KEY
 import neth.iecal.curbox.data.models.Settings
 
 internal fun Settings.restoreExpiredTemporaryDisables(nowMs: Long): Settings = copy(
@@ -50,6 +52,11 @@ object SettingsChangeDelayUtils {
     }
 
     fun fieldLabel(context: Context, fieldName: String): String {
+        if (fieldName == PASSWORD_RESET_KEY) return context.getString(R.string.lock_password_reset_label)
+        if (fieldName.startsWith(LOCK_RULE_PREFIX)) {
+            val name = fieldName.removePrefix(LOCK_RULE_PREFIX)
+            return context.getString(R.string.lock_rule_label, fieldLabel(context, name))
+        }
         val field = runCatching { GatedSettingsField.valueOf(fieldName) }.getOrNull()
         return context.getString(
             when (field) {

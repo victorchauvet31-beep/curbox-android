@@ -94,7 +94,10 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
             // This escape hatch must not become usable while enabling it is still pending.
             dataStoreManager.settings.collectLatest { settings ->
                 _temporaryDisableAvailable.value =
-                    !settings.holdsWeakerChanges(AntiUninstallBridge.isLocked(getApplication()))
+                    !settings.holdsWeakerChanges(
+                        AntiUninstallBridge.isLocked(getApplication()),
+                        neth.iecal.curbox.data.models.GatedSettingsField.APP_GROUPS
+                    )
             }
         }
     }

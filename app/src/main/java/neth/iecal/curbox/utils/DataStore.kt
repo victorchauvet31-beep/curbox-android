@@ -31,6 +31,13 @@ import neth.iecal.curbox.data.models.Settings
 import neth.iecal.curbox.data.models.SettingsChangeDelayConfig
 import neth.iecal.curbox.data.models.SettingsChangeDelayPrefs
 import neth.iecal.curbox.data.models.holdsWeakerChanges
+import neth.iecal.curbox.data.models.LockRule
+import neth.iecal.curbox.data.models.applyLockChange
+import neth.iecal.curbox.data.models.openWithPassword
+import neth.iecal.curbox.data.models.requestLockRule
+import neth.iecal.curbox.data.models.requestPasswordReset
+import neth.iecal.curbox.data.models.ruleFor
+import neth.iecal.curbox.data.models.withPassword
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.data.models.keywordGroupsAsAppGroups
 import neth.iecal.curbox.data.models.moveKeywordGroupsIntoAppGroups
@@ -386,7 +393,6 @@ class DataStoreManager(private val context: Context) {
         val remote = incoming.moveKeywordGroupsIntoAppGroups(gson)
         settingsDataStore.updateData { current ->
             val delayConfig = current.settingsChangeDelayConfig2
-            val timeGateActive = delayConfig.isEnabled && delayConfig.delayMinutes > 0
             val isLocked = AntiUninstallBridge.isLocked(context)
             val lockGated = delayConfig.isHeldByLock(isLocked)
 
@@ -444,7 +450,8 @@ class DataStoreManager(private val context: Context) {
                 if (existingPending?.newValueJson == newValueJson) continue
 
                 val proposed = withFieldValue(updated, field, newValueJson) ?: continue
-                if ((!timeGateActive && !lockGated) ||
+                val rule = delayConfig.ruleFor(field)
+                if ((!rule.isActive && !lockGated) ||
                     RestrictionComparator.isSameOrStricter(field, current, proposed, isLocked)
                 ) {
                     updated = proposed.copy(
@@ -455,14 +462,10 @@ class DataStoreManager(private val context: Context) {
                     )
                 } else {
                     val now = updated.waitClock.timeMs
-                    val delayMinutes = delayConfig.delayMinutes.coerceIn(
-                        0,
-                        SettingsChangeDelayConfig.MAX_DELAY_MINUTES,
-                    )
                     val kept = keepablePendingTimer(field, current, existingPending, proposed, isLocked)
                     // Held only by the lock, it starts the moment the lock opens
                     val appliesAt = kept?.appliesAtMs
-                        ?: if (timeGateActive) now + delayMinutes * 60_000L else now
+                        ?: now + rule.automaticWaitMs
                     val pending = PendingSettingsChange(
                         field = field.name,
                         newValueJson = newValueJson,
@@ -774,12 +777,57 @@ class DataStoreManager(private val context: Context) {
         }
     }
 
+    /** Gives [field] its own lock, or with null has it follow the general delay again. */
+    suspend fun updateLockRule(field: GatedSettingsField, rule: LockRule?) {
+        settingsDataStore.updateData { current ->
+            val clock = current.waitClock.now()
+            val updated = current.requestLockRule(field, rule, clock.timeMs, AntiUninstallBridge.isLocked(context))
+            if (updated == current) current else updated.copy(waitClock = clock)
+        }
+        schedulePendingChanges()
+    }
+
+    /** Returns false when [current] is wrong or [new] is too short. */
+    suspend fun setLockPassword(current: String, new: String): Boolean {
+        var saved = false
+        settingsDataStore.updateData { settings ->
+            val updated = settings.withPassword(current, new)
+            saved = updated != null
+            updated ?: settings
+        }
+        schedulePendingChanges()
+        return saved
+    }
+
+    suspend fun requestLockPasswordReset() {
+        settingsDataStore.updateData { current ->
+            val clock = current.waitClock.now()
+            current.requestPasswordReset(clock.timeMs).copy(waitClock = clock)
+        }
+        schedulePendingChanges()
+    }
+
+    /** Starts the waiting change under [key] with the password. Returns false when refused. */
+    suspend fun openPendingChangeWithPassword(key: String, password: String): Boolean {
+        var opened = false
+        settingsDataStore.updateData { current ->
+            val clock = current.waitClock.now()
+            val updated = current.openWithPassword(key, password, clock.timeMs)
+            opened = updated != null
+            updated?.copy(waitClock = clock) ?: current
+        }
+        if (opened) applyDuePendingChanges()
+        return opened
+    }
+
     suspend fun temporarilyDisableAppGroup(groupId: String, durationMinutes: Long): Boolean {
         val untilMs = temporaryDisableDeadline(durationMinutes)
         var changed = false
         var nextDeadline: Long? = null
         settingsDataStore.updateData { current ->
-            if (current.holdsWeakerChanges(AntiUninstallBridge.isLocked(context))) return@updateData current
+            if (current.holdsWeakerChanges(AntiUninstallBridge.isLocked(context), GatedSettingsField.APP_GROUPS)) {
+                return@updateData current
+            }
             val groups = current.blockedAppGroups.map { group ->
                 if (group.id == groupId && group.isActive) {
                     changed = true
@@ -803,7 +851,7 @@ class DataStoreManager(private val context: Context) {
         var changed = false
         var nextDeadline: Long? = null
         settingsDataStore.updateData { current ->
-            if (current.holdsWeakerChanges(AntiUninstallBridge.isLocked(context)) ||
+            if (current.holdsWeakerChanges(AntiUninstallBridge.isLocked(context), GatedSettingsField.REEL_BLOCKER) ||
                 !current.reelBlockerConfig.isActive
             ) return@updateData current
             changed = true
@@ -885,7 +933,9 @@ class DataStoreManager(private val context: Context) {
                 settingsChangeDelayConfig2 = settings.settingsChangeDelayConfig2.copy(
                     isEnabled = false,
                     requireTamperProtectionOff = false,
-                    pendingChanges = emptyList()
+                    pendingChanges = emptyList(),
+                    fieldRules = emptyMap(),
+                    passwordHash = ""
                 )
             )
         }
@@ -958,8 +1008,8 @@ class DataStoreManager(private val context: Context) {
             val existingPending = delayConfig.pendingChanges.find { it.field == field.name }
             val isLocked = AntiUninstallBridge.isLocked(context)
             lockGated = delayConfig.isHeldByLock(isLocked)
-            val timeGateActive = delayConfig.isEnabled && delayConfig.delayMinutes > 0
-            val isGateOpen = !timeGateActive && !lockGated
+            val rule = delayConfig.ruleFor(field)
+            val isGateOpen = !rule.isActive && !lockGated
             val clock = current.waitClock.now()
             if (!isGateOpen && existingPending != null && existingPending.newValueJson == newValueJson) {
                 // Asking again for something that already waits only repeats when it starts.
@@ -974,13 +1024,12 @@ class DataStoreManager(private val context: Context) {
                 ))
             } else {
                 val now = clock.timeMs
-                val delayMinutes = delayConfig.delayMinutes.coerceIn(0, SettingsChangeDelayConfig.MAX_DELAY_MINUTES)
                 val kept = keepablePendingTimer(field, current, existingPending, proposed, isLocked)
                 keptTimer = kept != null
                 restartedTimer = existingPending != null && kept == null
                 // Held only by the lock, it starts the moment the lock opens
                 val appliesAtMs = kept?.appliesAtMs
-                    ?: if (timeGateActive) now + delayMinutes * 60_000L else now
+                    ?: now + rule.automaticWaitMs
                 waitMs = appliesAtMs - now
                 val pending = PendingSettingsChange(
                     field = field.name,
@@ -1020,6 +1069,7 @@ class DataStoreManager(private val context: Context) {
     }
 
     private fun applyPendingValue(settings: Settings, change: PendingSettingsChange): Settings? {
+        settings.applyLockChange(change)?.let { return it }
         val field = runCatching { GatedSettingsField.valueOf(change.field) }.getOrNull() ?: return null
         return withFieldValue(settings, field, change.newValueJson)
     }

@@ -38,7 +38,10 @@ class ReelBlockerViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             dataStoreManager.settings.collectLatest { settings ->
                 _temporaryDisableAvailable.value =
-                    !settings.holdsWeakerChanges(AntiUninstallBridge.isLocked(getApplication()))
+                    !settings.holdsWeakerChanges(
+                        AntiUninstallBridge.isLocked(getApplication()),
+                        neth.iecal.curbox.data.models.GatedSettingsField.REEL_BLOCKER
+                    )
             }
         }
         viewModelScope.launch {

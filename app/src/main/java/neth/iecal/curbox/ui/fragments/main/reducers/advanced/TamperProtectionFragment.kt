@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -24,16 +25,27 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import neth.iecal.curbox.BuildConfig
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.GatedSettingsField
+import neth.iecal.curbox.data.models.LOCK_RULE_PREFIX
+import neth.iecal.curbox.data.models.LockMethod
+import neth.iecal.curbox.data.models.LockPassword
+import neth.iecal.curbox.data.models.LockRule
 import neth.iecal.curbox.data.models.PendingSettingsChange
+import neth.iecal.curbox.data.models.Settings
+import neth.iecal.curbox.data.models.applyLockChange
+import neth.iecal.curbox.data.models.passwordOpensAtMs
 import neth.iecal.curbox.data.models.SettingsChangeDelayConfig
 import neth.iecal.curbox.data.models.WaitClock
+import neth.iecal.curbox.databinding.DialogLockPasswordBinding
+import neth.iecal.curbox.databinding.DialogLockRuleBinding
 import neth.iecal.curbox.databinding.FragmentTamperProtectionBinding
+import neth.iecal.curbox.databinding.ItemLockRuleBinding
 import neth.iecal.curbox.databinding.ItemPendingSettingsChangeBinding
 import neth.iecal.curbox.ui.views.WaitingChangeText
 import neth.iecal.curbox.utils.AntiUninstallBridge
@@ -74,6 +86,27 @@ class TamperProtectionFragment : Fragment() {
     private var renderedPendingKey = ""
     private var renderedSections: List<Boolean>? = null
     private val countdownViews = mutableMapOf<String, TextView>()
+    private val passwordButtons = mutableMapOf<String, View>()
+    /** The rules on screen, so the rows are only rebuilt when one changes. */
+    private var renderedRules: List<Any>? = null
+
+    private val delayChips = mapOf(
+        R.id.rule_none to 0,
+        R.id.rule_10m to 10,
+        R.id.rule_1h to 60,
+        R.id.rule_4h to 240,
+        R.id.rule_12h to 720,
+        R.id.rule_1d to 1440,
+        R.id.rule_2d to 2880,
+        R.id.rule_7d to 10080
+    )
+
+    private val methodChips = mapOf(
+        R.id.method_delay to LockMethod.DELAY,
+        R.id.method_password to LockMethod.PASSWORD,
+        R.id.method_either to LockMethod.EITHER,
+        R.id.method_both to LockMethod.BOTH
+    )
 
     private val chipMinutes = mapOf(
         R.id.chip_10m to 10,
@@ -124,6 +157,8 @@ class TamperProtectionFragment : Fragment() {
             }
         }
 
+        binding.btnLockPassword.setOnClickListener { showPasswordDialog() }
+
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, leaveCallback)
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -132,6 +167,7 @@ class TamperProtectionFragment : Fragment() {
                     dataStore.settings.collect { settings ->
                         waitClock = settings.waitClock
                         liveDelay = settings.settingsChangeDelayConfig2
+                        renderRules()
                         render()
                     }
                 }
@@ -167,6 +203,8 @@ class TamperProtectionFragment : Fragment() {
         renderedPendingKey = ""
         renderedSections = null
         countdownViews.clear()
+        passwordButtons.clear()
+        renderedRules = null
         super.onDestroyView()
         _binding = null
     }
@@ -243,12 +281,19 @@ class TamperProtectionFragment : Fragment() {
             renderedPendingKey = key
             binding.containerPending.removeAllViews()
             countdownViews.clear()
+            passwordButtons.clear()
             pendingChanges.forEach { change ->
                 val row = ItemPendingSettingsChangeBinding.inflate(layoutInflater, binding.containerPending, true)
                 row.textPendingName.text = SettingsChangeDelayUtils.fieldLabel(requireContext(), change.field)
                 row.textPendingDetails.text = pendingDetails[change.field]
                 row.textPendingDetails.isVisible = !pendingDetails[change.field].isNullOrEmpty()
                 row.btnCancelPending.setOnClickListener { cancelPending(change) }
+                row.btnPendingPassword.setOnClickListener { askPassword(change) }
+                ruleChangeText(change)?.let {
+                    row.textPendingDetails.text = it
+                    row.textPendingDetails.isVisible = true
+                }
+                passwordButtons[change.field] = row.btnPendingPassword
                 countdownViews[change.field] = row.textPendingCountdown
             }
         }
@@ -256,6 +301,8 @@ class TamperProtectionFragment : Fragment() {
         val now = waitNowMs()
         val heldByLock = liveDelay.isHeldByLock(isLocked)
         pendingChanges.forEach { change ->
+            val opensAt = liveDelay.passwordOpensAtMs(change)
+            passwordButtons[change.field]?.isVisible = !heldByLock && opensAt != null && now >= opensAt
             countdownViews[change.field]?.text = if (heldByLock) {
                 getString(R.string.change_delay_held_by_lock)
             } else {
@@ -329,6 +376,176 @@ class TamperProtectionFragment : Fragment() {
     private fun leave() {
         leaveCallback.isEnabled = false
         requireActivity().onBackPressedDispatcher.onBackPressed()
+    }
+
+    private fun ruleFields() = GatedSettingsField.values().filter {
+        when (it) {
+            GatedSettingsField.UI_HIDER -> BuildConfig.SUPPORTS_UI_HIDER
+            GatedSettingsField.LAUNCHER_SUSPENSION -> BuildConfig.SUPPORTS_SHIZUKU_SUSPENSION
+            else -> true
+        }
+    }
+
+    private fun ruleText(rule: LockRule): String {
+        val wait = if (rule.delayMinutes > 0) {
+            SettingsChangeDelayUtils.formatWait(rule.delayMinutes * 60_000L)
+        } else {
+            null
+        }
+        return when (rule.method) {
+            LockMethod.PASSWORD -> getString(R.string.lock_rule_summary_password)
+            LockMethod.DELAY ->
+                if (wait == null) getString(R.string.lock_rule_no_wait)
+                else getString(R.string.lock_rule_summary_wait, wait)
+            LockMethod.EITHER ->
+                if (wait == null) getString(R.string.lock_rule_no_wait)
+                else getString(R.string.lock_rule_summary_either, wait)
+            LockMethod.BOTH ->
+                if (wait == null) getString(R.string.lock_rule_summary_password)
+                else getString(R.string.lock_rule_summary_both, wait)
+        }
+    }
+
+    /** What a waiting change to a setting's own lock will set, or null for any other change. */
+    private fun ruleChangeText(change: PendingSettingsChange): String? {
+        if (!change.field.startsWith(LOCK_RULE_PREFIX)) return null
+        val next = Settings(settingsChangeDelayConfig2 = liveDelay).applyLockChange(change) ?: return null
+        val rule = next.settingsChangeDelayConfig2.fieldRules[change.field.removePrefix(LOCK_RULE_PREFIX)]
+        return rule?.let { ruleText(it) } ?: getString(R.string.lock_rule_general)
+    }
+
+    private fun renderRules() {
+        binding.btnLockPassword.setText(
+            if (liveDelay.passwordHash.isEmpty()) R.string.lock_password_set else R.string.lock_password_change
+        )
+        val shown = ruleFields().map { it to liveDelay.fieldRules[it.name] }
+        if (shown == renderedRules) return
+        renderedRules = shown
+        binding.containerRules.removeAllViews()
+        shown.forEach { (field, rule) ->
+            val row = ItemLockRuleBinding.inflate(layoutInflater, binding.containerRules, true)
+            row.textRuleName.text = SettingsChangeDelayUtils.fieldLabel(requireContext(), field.name)
+            row.textRuleSummary.text = rule?.let { ruleText(it) } ?: getString(R.string.lock_rule_general)
+            row.root.setOnClickListener { showRuleDialog(field) }
+        }
+    }
+
+    private fun showRuleDialog(field: GatedSettingsField) {
+        val dialog = DialogLockRuleBinding.inflate(layoutInflater)
+        val rule = liveDelay.fieldRules[field.name]
+        val hasPassword = liveDelay.passwordHash.isNotEmpty()
+        dialog.chipsDelay.check(
+            if (rule == null) R.id.rule_general
+            else delayChips.entries.find { it.value == rule.delayMinutes }?.key ?: R.id.rule_none
+        )
+        dialog.chipsMethod.check(
+            methodChips.entries.first { it.value == (rule?.method ?: LockMethod.DELAY) }.key
+        )
+        dialog.methodPassword.isEnabled = hasPassword
+        dialog.methodEither.isEnabled = hasPassword
+        dialog.methodBoth.isEnabled = hasPassword
+        dialog.textNeedsPassword.isVisible = !hasPassword
+        fun showMethod() {
+            dialog.groupMethod.isVisible = dialog.chipsDelay.checkedChipId != R.id.rule_general
+        }
+        dialog.chipsDelay.children.forEach { chip ->
+            chip.setOnClickListener { showMethod() }
+        }
+        showMethod()
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(SettingsChangeDelayUtils.fieldLabel(requireContext(), field.name))
+            .setView(dialog.root)
+            .setNegativeButton(R.string.anti_uninstall_cancel, null)
+            .setPositiveButton(R.string.save) { _, _ ->
+                val minutes = delayChips[dialog.chipsDelay.checkedChipId]
+                val method = methodChips[dialog.chipsMethod.checkedChipId] ?: LockMethod.DELAY
+                saveRule(field, minutes?.let { LockRule(it, method) })
+            }
+            .show()
+    }
+
+    private fun saveRule(field: GatedSettingsField, rule: LockRule?) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            dataStore.updateLockRule(field, rule)
+            val config = dataStore.settings.first().settingsChangeDelayConfig2
+            val waiting = config.pendingChanges.find { it.field == LOCK_RULE_PREFIX + field.name }
+            if (waiting != null) {
+                val wait = SettingsChangeDelayUtils.formatWait(waiting.appliesAtMs - waitNowMs())
+                Toast.makeText(
+                    requireContext(),
+                    getString(R.string.change_delay_deferred_toast, wait),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun showPasswordDialog() {
+        val input = DialogLockPasswordBinding.inflate(layoutInflater)
+        val hasPassword = liveDelay.passwordHash.isNotEmpty()
+        input.layoutCurrent.isVisible = hasPassword
+        val builder = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(if (hasPassword) R.string.lock_password_change else R.string.lock_password_set)
+            .setView(input.root)
+            .setNegativeButton(R.string.anti_uninstall_cancel, null)
+            .setPositiveButton(R.string.save, null)
+        if (hasPassword) builder.setNeutralButton(R.string.lock_password_forgot) { _, _ -> confirmPasswordReset() }
+        val dialog = builder.show()
+        // Set after show so a mistake keeps the dialog open.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val new = input.inputNew.text?.toString().orEmpty()
+            input.layoutCurrent.error = null
+            input.layoutNew.error = null
+            input.layoutConfirm.error = null
+            when {
+                new.length < LockPassword.MIN_LENGTH ->
+                    input.layoutNew.error = getString(R.string.lock_password_short)
+                new != input.inputConfirm.text?.toString().orEmpty() ->
+                    input.layoutConfirm.error = getString(R.string.lock_password_mismatch)
+                else -> viewLifecycleOwner.lifecycleScope.launch {
+                    if (dataStore.setLockPassword(input.inputCurrent.text?.toString().orEmpty(), new)) {
+                        dialog.dismiss()
+                        Toast.makeText(requireContext(), R.string.lock_password_saved, Toast.LENGTH_SHORT).show()
+                    } else {
+                        input.layoutCurrent.error = getString(R.string.lock_password_wrong)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun confirmPasswordReset() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.lock_password_forgot)
+            .setMessage(R.string.lock_password_forgot_message)
+            .setNegativeButton(R.string.anti_uninstall_cancel, null)
+            .setPositiveButton(R.string.lock_password_reset_start) { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch { dataStore.requestLockPasswordReset() }
+            }
+            .show()
+    }
+
+    private fun askPassword(change: PendingSettingsChange) {
+        val input = DialogLockPasswordBinding.inflate(layoutInflater)
+        input.layoutNew.isVisible = false
+        input.layoutConfirm.isVisible = false
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(SettingsChangeDelayUtils.fieldLabel(requireContext(), change.field))
+            .setView(input.root)
+            .setNegativeButton(R.string.anti_uninstall_cancel, null)
+            .setPositiveButton(R.string.lock_password_use, null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            viewLifecycleOwner.lifecycleScope.launch {
+                val password = input.inputCurrent.text?.toString().orEmpty()
+                if (dataStore.openPendingChangeWithPassword(change.field, password)) {
+                    dialog.dismiss()
+                } else {
+                    input.layoutCurrent.error = getString(R.string.lock_password_wrong)
+                }
+            }
+        }
     }
 
     /** Points to the Commitment Lock app, since the switch can't change it from here. */
