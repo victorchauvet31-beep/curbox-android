@@ -96,7 +96,7 @@ class SettingsBackupCodecTest {
             document(""""blockedAppGroups":[null]"""),
             document(""""manualFocusGroups":[{"blockMode":"UNKNOWN"}]"""),
             document(""""reelBlockerConfig":{"config":{"usage":{"dailyLimits":[1]}}}"""),
-            document(""""blockedAppGroups":[{"warningScreenConfig":{"message":[]}}]"""),
+            document(""""blockedAppGroups":[{"warningScreenConfig":{"message":{}}}]"""),
             document(""""grayscaleGroups":[{"timeConfig":{"everydayIntervals":[{"startHour":99}]}}]""")
         )
         invalid.forEach { json ->

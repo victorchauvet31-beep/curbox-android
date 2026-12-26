@@ -30,7 +30,30 @@ jobs:
           fi
 
       - name: Build
-        run: chmod +x gradlew && ./gradlew assembleFdroidDebug :antiuninstall:assembleDebug
+        run: >
+          chmod +x gradlew && ./gradlew assembleFdroidDebug :antiuninstall:assembleDebug
+          assembleFdroidRelease :antiuninstall:assembleRelease
+
+      # Android only installs signed APKs, and only my own key lets a later build update them.
+      - name: Sign the release APKs
+        env:
+          KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No release APKs. Add the DEBUG_KEYSTORE_BASE64 secret, then run this again."
+            exit 0
+          fi
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir release
+          sign() {
+            "$tools/zipalign" -f -p 4 "$1" "release/$2"
+            "$tools/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android \
+              --ks-key-alias androiddebugkey --key-pass pass:android "release/$2"
+            "$tools/apksigner" verify "release/$2"
+          }
+          sign app/build/outputs/apk/fdroid/release/*-unsigned.apk curbox.apk
+          sign antiuninstall/build/outputs/apk/release/*-unsigned.apk commitment-lock.apk
+          rm -f release/*.idsig
 
       - uses: actions/upload-artifact@v4
         with:
@@ -39,7 +62,11 @@ jobs:
             app/build/outputs/apk/fdroid/debug/*.apk
             antiuninstall/build/outputs/apk/debug/*.apk
 
-      # Reported without blocking the APKs: two tests already fail on the original Curbox.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: curbox-release-apks
+          path: release/*.apk
+          if-no-files-found: ignore
+
       - name: Test
-        continue-on-error: true
         run: ./gradlew testFdroidDebugUnitTest
