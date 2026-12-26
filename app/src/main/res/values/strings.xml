@@ -1013,6 +1013,16 @@
     <string name="custom_delay_hours">Hours</string>
     <string name="custom_delay_invalid">Enter a wait from 1 minute to 48 hours.</string>
     <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="delay_password_title">Password</string>
+    <string name="delay_password_desc">Skips the wait for a change or a time pass. For more friction, let a friend type it and keep it secret.</string>
+    <string name="delay_password_set">Set a password</string>
+    <string name="delay_password_remove">Remove password</string>
+    <string name="delay_password_remove_message">Removing works right away. A new password waits like any looser rule.</string>
+    <string name="delay_password_use">Use password</string>
+    <string name="delay_password_confirm">Type it again</string>
+    <string name="delay_password_short">Use at least 6 characters.</string>
+    <string name="delay_password_mismatch">The two do not match.</string>
+    <string name="delay_password_wrong">That password is not right.</string>
     <string name="protected_apps_title">Protected apps</string>
     <string name="protected_apps_desc">These apps stay usable but can\'t be removed, like a web filter you want to keep. Permissions and accessibility access they already have stay on. Taking one off the list waits like any looser rule.</string>
     <string name="protected_apps_choose">Choose apps</string>

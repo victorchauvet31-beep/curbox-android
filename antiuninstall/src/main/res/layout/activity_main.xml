@@ -89,6 +89,21 @@
                     android:visibility="gone" />
 
                 <TextView
+                    android:id="@+id/transferInText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/transfer_in"
+                    android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/transferInButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/transfer_copy" />
+
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
@@ -491,6 +506,14 @@
                     android:layout_marginTop="20dp"
                     android:paddingVertical="12dp"
                     android:text="@string/lock" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/transferButton"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/transfer" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/removeButton"

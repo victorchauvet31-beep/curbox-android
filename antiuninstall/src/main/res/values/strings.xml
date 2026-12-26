@@ -211,7 +211,7 @@
         \n• Your phone\'s Private DNS, and Chrome\'s secure DNS setting, if you choose to lock the DNS.
         \n• During setup, a hidden setting that says your phone finished its first setup. The app turns it off for a moment, then back on.
         \n\n<b>Other apps on your phone</b>
-        \n• Curbox. The app tells Curbox when the lock opens or closes, and nothing else. Curbox can ask it to turn grayscale on or off, turn Curbox\'s accessibility back on, get the escape key code to show you, and check an escape key. It answers only Curbox.
+        \n• Curbox. The app tells Curbox when the lock opens or closes, and nothing else. Curbox can ask it to turn grayscale on or off, turn Curbox\'s accessibility back on, get the escape key code to show you, and check an escape key. Curbox can also give it the list of apps you chose to protect, which it keeps on this phone. It answers only Curbox.
         \n• Shizuku. The app uses it only during setup, to run the setup commands.
         \n\nNeither gets any personal information from Commitment Lock.
         \n\n<b>The DNS service you pick</b>
@@ -235,5 +235,12 @@
     <string name="try_first_agree">I understand</string>
     <string name="try_first_agree_wait">I understand (%1$d)</string>
 
+    <string name="transfer">Transfer ownership</string>
+    <string name="transfer_confirm">Transfer</string>
+    <string name="transfer_message">%1$s will control this phone instead of this app. Protected apps and everything else this app set will stop.</string>
+    <string name="transfer_none">No app on this phone can take over.</string>
+    <string name="transfer_failed">Android refused the transfer. Nothing changed.</string>
+    <string name="transfer_in">Already using another app as device owner, like Andoff? In that app, choose Transfer ownership and paste the name below. Its rules are lifted once it hands over. Then finish setup here.</string>
+    <string name="transfer_copy">Copy this app\'s name</string>
     <string name="command_setup" translatable="false">adb shell "pm grant neth.iecal.curbox.antiuninstall android.permission.WRITE_SECURE_SETTINGS; dpm set-device-owner neth.iecal.curbox.antiuninstall/.AdminReceiver"</string>
 </resources>

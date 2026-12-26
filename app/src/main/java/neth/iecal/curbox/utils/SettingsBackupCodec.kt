@@ -97,7 +97,10 @@ object SettingsBackupCodec {
         nextWebsiteRecheckTime = 0L,
         missedUsageGaps = emptyList(),
         serviceProtectionConfig = settings.serviceProtectionConfig.copy(appBlockerLastAliveMs = 0L),
-        settingsChangeDelayConfig2 = settings.settingsChangeDelayConfig2.copy(pendingChanges = emptyList()),
+        settingsChangeDelayConfig2 = settings.settingsChangeDelayConfig2.copy(
+            pendingChanges = emptyList(),
+            passwordHash = ""
+        ),
         appPasses = emptyList(),
         waitClock = WaitClock(),
         antiUninstallConfig2 = null,

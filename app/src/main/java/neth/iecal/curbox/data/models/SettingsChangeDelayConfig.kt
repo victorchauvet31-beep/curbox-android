@@ -55,7 +55,9 @@ data class SettingsChangeDelayConfig(
      * it is unlocked, on top of [delayMinutes]. The name is from when Curbox had its own lock, and
      * stays so the choice saved back then still loads.
      */
-    val requireTamperProtectionOff: Boolean = false
+    val requireTamperProtectionOff: Boolean = false,
+    /** Hash of the password that skips the delay. Empty when there is none. */
+    val passwordHash: String = ""
 ) {
     companion object {
         /** No wait by default; the gate only defers changes once the user picks a duration. */

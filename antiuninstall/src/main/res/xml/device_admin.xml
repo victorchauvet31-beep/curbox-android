@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <device-admin>
     <uses-policies />
+    <!-- Lets another device owner hand this phone over, and this app hand it on, without a reset. -->
+    <support-transfer-ownership />
 </device-admin>

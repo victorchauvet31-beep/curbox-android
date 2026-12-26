@@ -1,5 +1,7 @@
 package neth.iecal.curbox.ui.fragments.main.reducers.advanced
 
+import neth.iecal.curbox.utils.DelayPasswordDialog
+import neth.iecal.curbox.data.models.PASSWORD_KEY
 import neth.iecal.curbox.ui.activity.SelectAppsActivity
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
@@ -92,6 +94,7 @@ class TamperProtectionFragment : Fragment() {
     private var renderedPendingKey = ""
     private var renderedSections: List<Boolean>? = null
     private val countdownViews = mutableMapOf<String, TextView>()
+    private val passwordButtons = mutableMapOf<String, View>()
 
     private val chipMinutes = mapOf(
         R.id.chip_10m to 10,
@@ -133,6 +136,7 @@ class TamperProtectionFragment : Fragment() {
         binding.btnHelp.setOnClickListener { showHelp(it) }
         binding.switchAntiUninstall.setOnClickListener { onAntiUninstallClicked() }
         binding.btnProtectedApps.setOnClickListener { chooseProtectedApps() }
+        binding.btnDelayPassword.setOnClickListener { onDelayPasswordClicked() }
         binding.chipsLoosen.children.forEach { chip ->
             chip.setOnClickListener {
                 if (chip.id == R.id.chip_custom) askCustomDelay() else preview(chip.id)
@@ -155,6 +159,10 @@ class TamperProtectionFragment : Fragment() {
                     dataStore.settings.collect { settings ->
                         waitClock = settings.waitClock
                         liveDelay = settings.settingsChangeDelayConfig2
+                        binding.btnDelayPassword.setText(
+                            if (liveDelay.passwordHash.isEmpty()) R.string.delay_password_set
+                            else R.string.delay_password_remove
+                        )
                         render()
                     }
                 }
@@ -194,6 +202,7 @@ class TamperProtectionFragment : Fragment() {
         renderedPendingKey = ""
         renderedSections = null
         countdownViews.clear()
+        passwordButtons.clear()
         super.onDestroyView()
         _binding = null
     }
@@ -315,12 +324,17 @@ class TamperProtectionFragment : Fragment() {
             renderedPendingKey = key
             binding.containerPending.removeAllViews()
             countdownViews.clear()
+            passwordButtons.clear()
             pendingChanges.forEach { change ->
                 val row = ItemPendingSettingsChangeBinding.inflate(layoutInflater, binding.containerPending, true)
                 row.textPendingName.text = SettingsChangeDelayUtils.fieldLabel(requireContext(), change.field)
                 row.textPendingDetails.text = pendingDetails[change.field]
                 row.textPendingDetails.isVisible = !pendingDetails[change.field].isNullOrEmpty()
                 row.btnCancelPending.setOnClickListener { cancelPending(change) }
+                row.btnPendingPassword.setOnClickListener {
+                    DelayPasswordDialog.ask(this) { dataStore.skipWaitWithPassword(change.field, it) }
+                }
+                passwordButtons[change.field] = row.btnPendingPassword
                 countdownViews[change.field] = row.textPendingCountdown
             }
         }
@@ -328,6 +342,8 @@ class TamperProtectionFragment : Fragment() {
         val now = waitNowMs()
         val heldByLock = liveDelay.isHeldByLock(isLocked)
         pendingChanges.forEach { change ->
+            passwordButtons[change.field]?.isVisible = !heldByLock && liveDelay.passwordHash.isNotEmpty() &&
+                change.field != PASSWORD_KEY
             countdownViews[change.field]?.text = if (heldByLock) {
                 getString(R.string.change_delay_held_by_lock)
             } else {
@@ -401,6 +417,21 @@ class TamperProtectionFragment : Fragment() {
     private fun leave() {
         leaveCallback.isEnabled = false
         requireActivity().onBackPressedDispatcher.onBackPressed()
+    }
+
+    private fun onDelayPasswordClicked() {
+        if (liveDelay.passwordHash.isEmpty()) {
+            DelayPasswordDialog.create(this) { dataStore.setDelayPassword(it) }
+            return
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.delay_password_remove)
+            .setMessage(R.string.delay_password_remove_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.delay_password_remove) { _, _ ->
+                lifecycleScope.launch { dataStore.removeDelayPassword() }
+            }
+            .show()
     }
 
     /** Shows the apps protected right now, and hands the list to Commitment Lock. */

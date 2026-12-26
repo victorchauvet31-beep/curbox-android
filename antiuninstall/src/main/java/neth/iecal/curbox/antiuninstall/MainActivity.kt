@@ -96,6 +96,12 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) PrivateDns.currentHost(this)?.let { binding.inputDns.setText(it) }
         binding.lockButton.setOnClickListener { onLockClicked() }
         binding.removeButton.setOnClickListener { confirmRemove() }
+        binding.transferButton.setOnClickListener { chooseTransferTarget() }
+        binding.transferInButton.setOnClickListener {
+            val name = OwnershipTransfer.ownName(this)
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(name, name))
+            Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
+        }
         binding.termsButton.setOnClickListener { showTerms() }
         binding.privacyButton.setOnClickListener { showPrivacy() }
 
@@ -142,6 +148,10 @@ class MainActivity : AppCompatActivity() {
         binding.releasedText.isVisible = released && !isOwner
         binding.setupCard.isVisible = !setUp && !released
         if (!setUp) refreshSetup(busy)
+        val canReceive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !isOwner
+        binding.transferInText.isVisible = canReceive
+        binding.transferInButton.isVisible = canReceive
+        binding.transferButton.isVisible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         // Shown while locked even if a grant was taken back since, so the lock can always be opened.
         val showLock = setUp || locked
         binding.curboxMissing.isVisible = showLock && Protection.installedCurbox(this).isEmpty()
@@ -446,6 +456,37 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun chooseTransferTarget() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val targets = OwnershipTransfer.targets(this)
+        if (targets.isEmpty()) {
+            Toast.makeText(this, R.string.transfer_none, Toast.LENGTH_LONG).show()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.transfer)
+            .setItems(targets.map { it.label }.toTypedArray()) { _, index -> confirmTransfer(targets[index]) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmTransfer(target: OwnershipTransfer.Target) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.transfer)
+            .setMessage(getString(R.string.transfer_message, target.label))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.transfer_confirm) { _, _ ->
+                if (OwnershipTransfer.give(this, target.admin)) {
+                    released = true
+                } else {
+                    Toast.makeText(this, R.string.transfer_failed, Toast.LENGTH_LONG).show()
+                }
+                refresh()
+            }
+            .show()
+    }
+
     // Unlocking
 
     private fun askForPassword() {
@@ -593,7 +634,7 @@ class MainActivity : AppCompatActivity() {
         const val PREFS_APP = "app"
         const val KEY_TERMS_VERSION = "acceptedTermsVersion"
         /** Raise this when the terms or privacy policy change, so everyone agrees to the new ones. */
-        const val TERMS_VERSION = 2
+        const val TERMS_VERSION = 3
         const val KEY_SAW_TRY_FIRST = "sawTryFirst"
         const val TRY_FIRST_SECONDS = 20
     }

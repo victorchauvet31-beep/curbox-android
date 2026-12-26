@@ -1,5 +1,9 @@
 package neth.iecal.curbox.utils
 
+import neth.iecal.curbox.data.models.withoutPassword
+import neth.iecal.curbox.data.models.skipWait
+import neth.iecal.curbox.data.models.requestPassword
+import neth.iecal.curbox.data.models.PASSWORD_KEY
 import java.util.UUID
 import neth.iecal.curbox.data.models.ExternalUnlockCondition
 import android.content.Context
@@ -836,6 +840,34 @@ class DataStoreManager(private val context: Context) {
         return added
     }
 
+    /** Sets the password that skips the change delay. It waits for that delay itself. */
+    suspend fun setDelayPassword(password: String) {
+        settingsDataStore.updateData { current ->
+            val clock = current.waitClock.now()
+            val updated = current.requestPassword(password, clock.timeMs, AntiUninstallBridge.isLocked(context))
+            if (updated === current) current else updated.copy(waitClock = clock)
+        }
+        schedulePendingChanges()
+    }
+
+    suspend fun removeDelayPassword() {
+        settingsDataStore.updateData { it.withoutPassword() }
+        schedulePendingChanges()
+    }
+
+    /** Ends the wait of a change or time pass with the password. Returns false when refused. */
+    suspend fun skipWaitWithPassword(key: String, password: String): Boolean {
+        var skipped = false
+        settingsDataStore.updateData { current ->
+            val clock = current.waitClock.now()
+            val updated = current.skipWait(key, password, clock.timeMs, AntiUninstallBridge.isLocked(context))
+            skipped = updated != null
+            updated?.copy(waitClock = clock) ?: current
+        }
+        if (skipped) applyDuePendingChanges()
+        return skipped
+    }
+
     /** Starts the time of a pass that has finished waiting. */
     suspend fun startAppPass(id: String) {
         settingsDataStore.updateData { current ->
@@ -1081,6 +1113,11 @@ class DataStoreManager(private val context: Context) {
     }
 
     private fun applyPendingValue(settings: Settings, change: PendingSettingsChange): Settings? {
+        if (change.field == PASSWORD_KEY) {
+            return settings.copy(settingsChangeDelayConfig2 = settings.settingsChangeDelayConfig2.copy(
+                passwordHash = change.newValueJson
+            ))
+        }
         val field = runCatching { GatedSettingsField.valueOf(change.field) }.getOrNull() ?: return null
         return withFieldValue(settings, field, change.newValueJson)
     }

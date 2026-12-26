@@ -1,5 +1,6 @@
 package neth.iecal.curbox.utils
 
+import neth.iecal.curbox.data.models.PASSWORD_KEY
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ object SettingsChangeDelayUtils {
     }
 
     fun fieldLabel(context: Context, fieldName: String): String {
+        if (fieldName == PASSWORD_KEY) return context.getString(R.string.delay_password_title)
         val field = runCatching { GatedSettingsField.valueOf(fieldName) }.getOrNull()
         return context.getString(
             when (field) {

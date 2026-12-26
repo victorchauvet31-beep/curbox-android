@@ -1,5 +1,6 @@
 package neth.iecal.curbox.ui.fragments.main.reducers.blockertools.appBlocker
 
+import neth.iecal.curbox.utils.DelayPasswordDialog
 import android.content.pm.PackageManager
 import android.view.View
 import android.view.ViewGroup
@@ -80,6 +81,9 @@ class AppPassesCard(
                 val row = fragment.layoutInflater.inflate(R.layout.item_app_pass, rows, false)
                 row.findViewById<TextView>(R.id.text_pass_apps).text =
                     pass.packages.joinToString(transform = ::appName)
+                row.findViewById<Button>(R.id.btn_pass_password).setOnClickListener {
+                    DelayPasswordDialog.ask(fragment) { viewModel.skipPassWait(pass.id, it) }
+                }
                 row.findViewById<Button>(R.id.btn_pass_start).setOnClickListener {
                     viewModel.startPass(pass.id)
                 }
@@ -106,6 +110,8 @@ class AppPassesCard(
                     SettingsChangeDelayUtils.formatRemaining(context, pass.durationMinutes * 60_000L)
                 )
             }
+            row.findViewById<Button>(R.id.btn_pass_password).isVisible =
+                waiting && settings.settingsChangeDelayConfig2.passwordHash.isNotEmpty()
             row.findViewById<Button>(R.id.btn_pass_start).isVisible = pass.isReady(clockMs)
             row.findViewById<Button>(R.id.btn_pass_cancel).setText(
                 when {
