@@ -14,6 +14,13 @@
         <package android:name="neth.iecal.curbox" />
         <package android:name="neth.iecal.curbox.debug" />
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- Protected apps may have no home screen icon, such as web filters. -->
+        <intent>
+            <action android:name="android.accessibilityservice.AccessibilityService" />
+        </intent>
+        <intent>
+            <action android:name="android.net.VpnService" />
+        </intent>
         <!-- Curbox only pauses apps with a home screen icon. Lets this app unpause them all. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

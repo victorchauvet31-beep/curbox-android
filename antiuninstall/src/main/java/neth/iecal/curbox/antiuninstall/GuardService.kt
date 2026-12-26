@@ -27,6 +27,7 @@ class GuardService : Service() {
     private val accessibilityObserver = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
             Protection.keepAccessibilityOn(this@GuardService)
+            ProtectedApps.keepAllowed(this@GuardService)
         }
     }
 
@@ -50,6 +51,7 @@ class GuardService : Service() {
         override fun run() {
             Protection.keepAccessibilityOn(this@GuardService)
             Protection.keepDnsLocked(this@GuardService)
+            ProtectedApps.keepAllowed(this@GuardService)
             Lock.tick(this@GuardService)
             handler.postDelayed(this, HEARTBEAT_MS)
         }

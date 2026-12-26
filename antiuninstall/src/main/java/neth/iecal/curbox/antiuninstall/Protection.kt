@@ -89,6 +89,7 @@ object Protection {
             }
         }
         ProtectedApps.saveApplied(context, chosen)
+        ProtectedApps.keepAllowed(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 dpm.setUserControlDisabledPackages(admin, protected + chosen)
@@ -162,16 +163,18 @@ object Protection {
     }
 
     /** Turns on the blocker of each of these Curbox packages. Returns false if Android refused. */
-    fun turnOnAccessibility(context: Context, packages: List<String>): Boolean {
+    fun turnOnAccessibility(context: Context, packages: List<String>): Boolean =
+        enableServices(context, packages.map { ComponentName(it, BLOCKER_SERVICE) })
+
+    /** Turns on these accessibility services, keeping the others. Returns false if Android refused. */
+    fun enableServices(context: Context, services: List<ComponentName>): Boolean {
         val resolver = context.contentResolver
         val enabled = Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             .orEmpty()
             .split(':')
             .filter { it.isNotBlank() }
         val enabledComponents = enabled.mapNotNull { ComponentName.unflattenFromString(it) }
-        val missing = packages
-            .map { ComponentName(it, BLOCKER_SERVICE) }
-            .filter { it !in enabledComponents }
+        val missing = services.filter { it !in enabledComponents }
         return try {
             if (missing.isNotEmpty()) {
                 val updated = enabled + missing.map { it.flattenToString() }
