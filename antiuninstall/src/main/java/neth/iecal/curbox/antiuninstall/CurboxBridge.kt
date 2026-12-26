@@ -125,6 +125,14 @@ class CurboxBridgeProvider : ContentProvider() {
             METHOD_ESCAPE_REQUEST ->
                 return result(true).apply { putString(EXTRA_REQUEST, EscapeKey.requestCode(context)) }
             METHOD_ESCAPE -> EscapeKey.unlock(context, extras?.getString(EXTRA_KEY).orEmpty()) == EscapeKey.Check.VALID
+            METHOD_PROTECT -> {
+                val packages = extras?.getStringArrayList(EXTRA_PACKAGES)
+                if (packages != null) {
+                    ProtectedApps.save(context, caller, packages)
+                    Protection.apply(context)
+                }
+                packages != null
+            }
             else -> false
         }
         return result(ok)
@@ -162,6 +170,8 @@ class CurboxBridgeProvider : ContentProvider() {
         const val METHOD_ACCESSIBILITY = "accessibility"
         const val METHOD_ESCAPE_REQUEST = "escapeRequest"
         const val METHOD_ESCAPE = "escape"
+        const val METHOD_PROTECT = "protect"
+        const val EXTRA_PACKAGES = "packages"
         const val EXTRA_ON = "on"
         const val EXTRA_REQUEST = "request"
         const val EXTRA_KEY = "key"

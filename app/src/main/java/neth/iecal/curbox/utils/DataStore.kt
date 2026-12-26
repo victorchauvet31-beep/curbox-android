@@ -406,6 +406,7 @@ class DataStoreManager(private val context: Context) {
                 ),
                 sipStretchBreakEndsAtMs = current.sipStretchBreakEndsAtMs,
                 appPasses = current.appPasses,
+                protectedApps = current.protectedApps,
                 // Imported usage lives in this device's database, so another device's flag means nothing here.
                 wellbeingUsageImported = current.wellbeingUsageImported,
                 missedUsageGaps = current.missedUsageGaps,
@@ -691,6 +692,10 @@ class DataStoreManager(private val context: Context) {
         updateGated(GatedSettingsField.LAUNCHER_SUSPENSION) { isEnabled }
     }
 
+    suspend fun updateProtectedApps(packages: List<String>) {
+        updateGated(GatedSettingsField.PROTECTED_APPS) { packages.distinct().sorted() }
+    }
+
     suspend fun updateWellbeingUsageImported(imported: Boolean) {
         settingsDataStore.updateData { it.copy(wellbeingUsageImported = imported) }
     }
@@ -824,12 +829,21 @@ class DataStoreManager(private val context: Context) {
                 packages = free,
                 durationMinutes = durationMinutes,
                 waitMinutes = if (delayConfig.isEnabled) delayConfig.delayMinutes else 0,
-                clockMs = clock.timeMs,
-                wallMs = wallNow
+                clockMs = clock.timeMs
             )
             current.copy(appPasses = passes + pass, waitClock = clock)
         }
         return added
+    }
+
+    /** Starts the time of a pass that has finished waiting. */
+    suspend fun startAppPass(id: String) {
+        settingsDataStore.updateData { current ->
+            val clock = current.waitClock.now()
+            val wallNow = System.currentTimeMillis()
+            val passes = current.appPasses.map { if (it.id == id) it.start(clock.timeMs, wallNow) else it }
+            if (passes == current.appPasses) current else current.copy(appPasses = passes, waitClock = clock)
+        }
     }
 
     /** Giving up a pass only makes rules stronger, so it never waits. */
@@ -975,7 +989,9 @@ class DataStoreManager(private val context: Context) {
     private fun Settings.withWaitClockSaved(): Settings {
         val clock = waitClock.now()
         val isWaiting = settingsChangeDelayConfig2.pendingChanges.any { it.appliesAtMs > clock.timeMs } ||
-            appPasses.any { !it.isOver(clock.timeMs, System.currentTimeMillis()) }
+            appPasses.any {
+                it.isWaiting(clock.timeMs) || it.isRunning(clock.timeMs, System.currentTimeMillis())
+            }
         val isFresh = waitClock.timeMs > 0L &&
             clock.elapsedMs - waitClock.elapsedMs in 0 until WAIT_CLOCK_SAVE_MS
         return if (!isWaiting || isFresh) this else copy(waitClock = clock)
@@ -1136,6 +1152,9 @@ class DataStoreManager(private val context: Context) {
                 GatedSettingsField.LAUNCHER_SUSPENSION -> settings.copy(
                     isLauncherSuspensionEnabled = gson.fromJson(valueJson, Boolean::class.java)
                 )
+                GatedSettingsField.PROTECTED_APPS -> settings.copy(
+                    protectedApps = gson.fromJson(valueJson, object : TypeToken<List<String>>() {}.type)
+                )
                 GatedSettingsField.CHANGE_DELAY -> {
                     val prefs = gson.fromJson(valueJson, SettingsChangeDelayPrefs::class.java)
                     settings.copy(settingsChangeDelayConfig2 = settings.settingsChangeDelayConfig2.copy(
@@ -1165,6 +1184,7 @@ class DataStoreManager(private val context: Context) {
                 GatedSettingsField.APP_USAGE_TRACKING -> settings.isAppUsageTrackingEnabled
                 GatedSettingsField.WEBSITE_USAGE_TRACKING -> settings.isWebsiteUsageTrackingEnabled
                 GatedSettingsField.LAUNCHER_SUSPENSION -> settings.isLauncherSuspensionEnabled
+                GatedSettingsField.PROTECTED_APPS -> settings.protectedApps
                 GatedSettingsField.CHANGE_DELAY -> SettingsChangeDelayPrefs(
                     isEnabled = settings.settingsChangeDelayConfig2.isEnabled,
                     delayMinutes = settings.settingsChangeDelayConfig2.delayMinutes.coerceIn(

@@ -29,6 +29,14 @@
     </LinearLayout>
 
     <Button
+        android:id="@+id/btn_pass_start"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/pass_start"
+        android:visibility="gone" />
+
+    <Button
         android:id="@+id/btn_pass_cancel"
         style="@style/Widget.Material3.Button.TextButton"
         android:layout_width="wrap_content"

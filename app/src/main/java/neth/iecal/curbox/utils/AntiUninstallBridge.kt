@@ -39,6 +39,8 @@ object AntiUninstallBridge {
     private const val METHOD_ACCESSIBILITY = "accessibility"
     private const val METHOD_ESCAPE_REQUEST = "escapeRequest"
     private const val METHOD_ESCAPE = "escape"
+    private const val METHOD_PROTECT = "protect"
+    private const val EXTRA_PACKAGES = "packages"
     private const val EXTRA_ON = "on"
     private const val EXTRA_REQUEST = "request"
     private const val EXTRA_KEY = "key"
@@ -110,6 +112,17 @@ object AntiUninstallBridge {
             }
         }
     }
+
+    /**
+     * Blocking. Gives the anti uninstall app the apps it should keep installed. False when it is
+     * not set up, or too old to protect other apps.
+     */
+    fun setProtectedApps(context: Context, packages: List<String>): Boolean =
+        isDeviceOwner(context) && call(
+            context,
+            METHOD_PROTECT,
+            Bundle().apply { putStringArrayList(EXTRA_PACKAGES, ArrayList(packages)) }
+        )
 
     /** Turns Curbox's blocker back on. Blocking. */
     fun turnOnAccessibility(context: Context): Boolean = call(context, METHOD_ACCESSIBILITY, null)

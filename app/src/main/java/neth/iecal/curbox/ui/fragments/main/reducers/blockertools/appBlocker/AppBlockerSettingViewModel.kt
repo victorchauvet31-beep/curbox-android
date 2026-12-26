@@ -89,6 +89,10 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     suspend fun requestPass(packages: List<String>, durationMinutes: Int): Boolean =
         dataStoreManager.requestAppPass(packages, durationMinutes)
 
+    fun startPass(id: String) {
+        viewModelScope.launch { dataStoreManager.startAppPass(id) }
+    }
+
     fun cancelPass(id: String) {
         viewModelScope.launch { dataStoreManager.cancelAppPass(id) }
     }

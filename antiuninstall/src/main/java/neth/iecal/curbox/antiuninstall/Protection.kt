@@ -80,9 +80,18 @@ object Protection {
                 if (dpm.isUninstallBlocked(admin, pkg) != block) dpm.setUninstallBlocked(admin, pkg, block)
             }
         }
+        val chosen = ProtectedApps.wanted(context)
+        val released = ProtectedApps.applied(context) - chosen - CURBOX_PACKAGES.toSet() - context.packageName
+        released.forEach { pkg -> runCatching { dpm.setUninstallBlocked(admin, pkg, false) } }
+        chosen.forEach { pkg ->
+            runCatching {
+                if (!dpm.isUninstallBlocked(admin, pkg)) dpm.setUninstallBlocked(admin, pkg, true)
+            }
+        }
+        ProtectedApps.saveApplied(context, chosen)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
-                dpm.setUserControlDisabledPackages(admin, protected)
+                dpm.setUserControlDisabledPackages(admin, protected + chosen)
             } catch (e: Exception) {
                 Log.w(TAG, "Could not stop force stopping $protected", e)
             }
@@ -190,6 +199,7 @@ object Protection {
     fun release(context: Context): Boolean {
         if (!isDeviceOwner(context)) return true
         if (Lock.isLocked(context)) return false
+        ProtectedApps.clear(context)
         apply(context)
         GuardService.stop(context)
         CurboxBridge.revoke(context)

@@ -16,6 +16,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import neth.iecal.curbox.utils.AntiUninstallBridge
 import neth.iecal.curbox.CrashLogger
 import neth.iecal.curbox.R
 import neth.iecal.curbox.trackers.BlockLog
@@ -76,6 +77,8 @@ open class BaseBlockingService : AccessibilityService() {
             // JobScheduler can defer the re-enable job by hours under Doze, so the
             // heartbeat also ends temporary breaks that have run out
             dataStoreManager.restoreDueTemporaryAppGroups(rescheduleAlways = false)
+            // Gives the list again, in case Commitment Lock was set up or updated since
+            AntiUninstallBridge.setProtectedApps(this, dataStoreManager.settings.first().protectedApps)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -80,6 +80,9 @@ class AppPassesCard(
                 val row = fragment.layoutInflater.inflate(R.layout.item_app_pass, rows, false)
                 row.findViewById<TextView>(R.id.text_pass_apps).text =
                     pass.packages.joinToString(transform = ::appName)
+                row.findViewById<Button>(R.id.btn_pass_start).setOnClickListener {
+                    viewModel.startPass(pass.id)
+                }
                 row.findViewById<Button>(R.id.btn_pass_cancel).setOnClickListener {
                     viewModel.cancelPass(pass.id)
                 }
@@ -88,16 +91,28 @@ class AppPassesCard(
         }
         passes.forEachIndexed { index, pass ->
             val row = (rows as ViewGroup).getChildAt(index) ?: return@forEachIndexed
-            val waiting = pass.isWaiting(clockMs, wallMs)
-            row.findViewById<TextView>(R.id.text_pass_status).text = context.getString(
-                if (waiting) R.string.pass_opens_in else R.string.pass_open_for,
-                SettingsChangeDelayUtils.formatRemaining(
-                    context,
-                    if (waiting) pass.startsAtMs - clockMs else pass.remainingMs(clockMs, wallMs)
+            val waiting = pass.isWaiting(clockMs)
+            row.findViewById<TextView>(R.id.text_pass_status).text = when {
+                waiting -> context.getString(
+                    R.string.pass_ready_in,
+                    SettingsChangeDelayUtils.formatRemaining(context, pass.readyAtMs - clockMs)
                 )
-            )
+                pass.isStarted -> context.getString(
+                    R.string.pass_open_for,
+                    SettingsChangeDelayUtils.formatRemaining(context, pass.remainingMs(clockMs, wallMs))
+                )
+                else -> context.getString(
+                    R.string.pass_ready,
+                    SettingsChangeDelayUtils.formatRemaining(context, pass.durationMinutes * 60_000L)
+                )
+            }
+            row.findViewById<Button>(R.id.btn_pass_start).isVisible = pass.isReady(clockMs)
             row.findViewById<Button>(R.id.btn_pass_cancel).setText(
-                if (waiting) R.string.pass_cancel else R.string.pass_end_now
+                when {
+                    waiting -> R.string.pass_cancel
+                    pass.isStarted -> R.string.pass_end_now
+                    else -> R.string.pass_delete
+                }
             )
         }
     }

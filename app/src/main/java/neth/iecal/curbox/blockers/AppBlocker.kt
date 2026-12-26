@@ -573,14 +573,10 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                         }
                         val clockMs = waitClock.now().timeMs
                         for (pass in appPasses) {
-                            if (pass.isOver(clockMs, now)) continue
-                            val changeAt = if (pass.isWaiting(clockMs, now)) {
-                                now + (pass.startsAtMs - clockMs)
-                            } else {
-                                packages -= pass.packages.toSet()
-                                now + pass.remainingMs(clockMs, now)
-                            }
-                            if (changeAt > now) nextCheck = minOf(nextCheck, changeAt)
+                            if (!pass.isRunning(clockMs, now)) continue
+                            packages -= pass.packages.toSet()
+                            val endAt = now + pass.remainingMs(clockMs, now)
+                            if (endAt > now) nextCheck = minOf(nextCheck, endAt)
                         }
                     }
                     handler.removeCallbacks(suspensionRefresh)

@@ -1,5 +1,12 @@
 package neth.iecal.curbox.ui.fragments.main.reducers.advanced
 
+import neth.iecal.curbox.ui.activity.SelectAppsActivity
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import androidx.activity.result.contract.ActivityResultContracts
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -75,6 +82,13 @@ class TamperProtectionFragment : Fragment() {
     /** The wait typed for the custom chip and not saved yet. */
     private var customMinutes = 0
 
+    private val pickProtectedApps =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+            val apps = result.data?.getStringArrayListExtra("SELECTED_APPS") ?: return@registerForActivityResult
+            lifecycleScope.launch { dataStore.updateProtectedApps(apps) }
+        }
+
     private var renderedPendingKey = ""
     private var renderedSections: List<Boolean>? = null
     private val countdownViews = mutableMapOf<String, TextView>()
@@ -118,6 +132,7 @@ class TamperProtectionFragment : Fragment() {
         }
         binding.btnHelp.setOnClickListener { showHelp(it) }
         binding.switchAntiUninstall.setOnClickListener { onAntiUninstallClicked() }
+        binding.btnProtectedApps.setOnClickListener { chooseProtectedApps() }
         binding.chipsLoosen.children.forEach { chip ->
             chip.setOnClickListener {
                 if (chip.id == R.id.chip_custom) askCustomDelay() else preview(chip.id)
@@ -142,6 +157,10 @@ class TamperProtectionFragment : Fragment() {
                         liveDelay = settings.settingsChangeDelayConfig2
                         render()
                     }
+                }
+                launch {
+                    dataStore.settings.map { it.protectedApps }.distinctUntilChanged()
+                        .collectLatest { showProtectedApps(it) }
                 }
                 val text = WaitingChangeText(requireContext())
                 dataStore.liveAndRequested.map { settings ->
@@ -382,6 +401,45 @@ class TamperProtectionFragment : Fragment() {
     private fun leave() {
         leaveCallback.isEnabled = false
         requireActivity().onBackPressedDispatcher.onBackPressed()
+    }
+
+    /** Shows the apps protected right now, and hands the list to Commitment Lock. */
+    private suspend fun showProtectedApps(packages: List<String>) {
+        val context = requireContext().applicationContext
+        val (names, problem) = withContext(Dispatchers.IO) {
+            val names = packages.map { packageName ->
+                runCatching {
+                    val manager = context.packageManager
+                    manager.getApplicationLabel(manager.getApplicationInfo(packageName, 0)).toString()
+                }.getOrDefault(packageName)
+            }
+            val problem = when {
+                !AntiUninstallBridge.isDeviceOwner(context) -> R.string.protected_apps_needs_lock
+                !AntiUninstallBridge.setProtectedApps(context, packages) -> R.string.protected_apps_old_lock
+                else -> null
+            }
+            names to problem
+        }
+        val lines = listOfNotNull(
+            names.sorted().joinToString().takeIf { it.isNotEmpty() },
+            problem?.let(::getString)
+        )
+        binding.textProtectedApps.text = lines.joinToString("\n")
+        binding.textProtectedApps.isVisible = lines.isNotEmpty()
+    }
+
+    private fun chooseProtectedApps() {
+        if (!AntiUninstallBridge.isDeviceOwner(requireContext())) {
+            showAntiUninstallDialog()
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val selected = dataStore.settingsForEditing.first().protectedApps
+            pickProtectedApps.launch(
+                Intent(requireContext(), SelectAppsActivity::class.java)
+                    .putStringArrayListExtra("PRE_SELECTED_APPS", ArrayList(selected))
+            )
+        }
     }
 
     /** Points to the Commitment Lock app, since the switch can't change it from here. */

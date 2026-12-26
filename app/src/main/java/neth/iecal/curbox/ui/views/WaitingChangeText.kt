@@ -70,6 +70,9 @@ class WaitingChangeText(private val context: Context) {
             GatedSettingsField.GHOST_APPS -> buildList {
                 addApps(before.ghostAppsConfig.ghostApps, after.ghostAppsConfig.ghostApps)
             }
+            GatedSettingsField.PROTECTED_APPS -> buildList {
+                addApps(before.protectedApps, after.protectedApps)
+            }
             GatedSettingsField.UI_HIDER -> uiHider(before.uiHiderConfig, after.uiHiderConfig)
             GatedSettingsField.CHANGE_DELAY -> buildList {
                 addValue(

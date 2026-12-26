@@ -11,37 +11,48 @@ class AppPassTest {
     private val wall = 5_000_000L
 
     private fun pass(wait: Int = 120, duration: Int = 120) =
-        AppPass.create("id", listOf("video.app"), duration, wait, clock, wall)
+        AppPass.create("id", listOf("video.app"), duration, wait, clock)
+
+    private val readyClock = clock + 120 * minute
+    private val readyWall = wall + 120 * minute
 
     @Test
-    fun waitsThenRunsThenEnds() {
+    fun waitsThenStaysReadyUntilStarted() {
         val pass = pass()
-        assertTrue(pass.isWaiting(clock, wall))
-        assertFalse(pass.isRunning(clock + 119 * minute, wall + 119 * minute))
-        assertTrue(pass.isRunning(clock + 120 * minute, wall + 120 * minute))
-        assertTrue(pass.isRunning(clock + 239 * minute, wall + 239 * minute))
-        assertTrue(pass.isOver(clock + 240 * minute, wall + 240 * minute))
+        assertTrue(pass.isWaiting(clock))
+        assertTrue(pass.isReady(readyClock))
+        assertTrue(pass.isReady(readyClock + 10_000 * minute))
+        assertFalse(pass.isRunning(readyClock, readyWall))
     }
 
     @Test
-    fun movingThePhoneClockNeverStartsItEarly() {
-        assertFalse(pass().isRunning(clock + minute, wall + 121 * minute))
+    fun cannotStartWhileWaiting() {
+        assertEquals(pass(), pass().start(clock + minute, wall + 500 * minute))
+    }
+
+    @Test
+    fun runsFromTheStartThenEnds() {
+        val started = pass().start(readyClock + 60 * minute, readyWall + 60 * minute)
+        assertTrue(started.isRunning(readyClock + 179 * minute, readyWall + 179 * minute))
+        assertTrue(started.isOver(readyClock + 180 * minute, readyWall + 180 * minute))
+    }
+
+    @Test
+    fun startingAgainDoesNotAddTime() {
+        val started = pass().start(readyClock, readyWall)
+        assertEquals(started, started.start(readyClock + 100 * minute, readyWall + 100 * minute))
     }
 
     @Test
     fun aClockThatStoodStillCannotStretchThePass() {
-        assertTrue(pass().isOver(clock + 130 * minute, wall + 240 * minute))
-        assertEquals(minute, pass().remainingMs(clock + 130 * minute, wall + 239 * minute))
+        val started = pass().start(readyClock, readyWall)
+        assertTrue(started.isOver(readyClock + 10 * minute, readyWall + 120 * minute))
+        assertEquals(minute, started.remainingMs(readyClock + 10 * minute, readyWall + 119 * minute))
     }
 
     @Test
     fun durationStaysWithinLimits() {
         assertEquals(AppPass.MIN_MINUTES, pass(duration = 0).durationMinutes)
         assertEquals(AppPass.MAX_MINUTES, pass(duration = 100_000).durationMinutes)
-    }
-
-    @Test
-    fun withNoWaitItRunsRightAway() {
-        assertTrue(pass(wait = 0).isRunning(clock, wall))
     }
 }

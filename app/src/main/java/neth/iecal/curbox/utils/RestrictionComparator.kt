@@ -82,6 +82,8 @@ object RestrictionComparator {
                     !current.isWebsiteUsageTrackingEnabled || proposed.isWebsiteUsageTrackingEnabled
                 GatedSettingsField.LAUNCHER_SUSPENSION ->
                     !current.isLauncherSuspensionEnabled || proposed.isLauncherSuspensionEnabled
+                GatedSettingsField.PROTECTED_APPS ->
+                    proposed.protectedApps.containsAll(current.protectedApps)
                 GatedSettingsField.CHANGE_DELAY -> {
                     // While unlocked, "After I unlock" holds nothing, so dropping it is not weaker
                     val old = current.settingsChangeDelayConfig2
@@ -116,6 +118,10 @@ object RestrictionComparator {
                 grayscaleGroups = mergeStricter(
                     current.grayscaleGroups, proposed.grayscaleGroups, GrayscaleGroup::groupId, ::grayscaleGroups
                 )
+            )
+            // Newly protected apps don't wait for the ones being given up.
+            GatedSettingsField.PROTECTED_APPS -> current.copy(
+                protectedApps = (current.protectedApps + proposed.protectedApps).distinct()
             )
             else -> return current
         }
