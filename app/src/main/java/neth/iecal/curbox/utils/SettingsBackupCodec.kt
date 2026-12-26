@@ -98,6 +98,7 @@ object SettingsBackupCodec {
         missedUsageGaps = emptyList(),
         serviceProtectionConfig = settings.serviceProtectionConfig.copy(appBlockerLastAliveMs = 0L),
         settingsChangeDelayConfig2 = settings.settingsChangeDelayConfig2.copy(pendingChanges = emptyList()),
+        appPasses = emptyList(),
         waitClock = WaitClock(),
         antiUninstallConfig2 = null,
         askToSetUpLockAgain = false,

@@ -1,5 +1,6 @@
 package neth.iecal.curbox.utils
 
+import java.util.UUID
 import neth.iecal.curbox.data.models.ExternalUnlockCondition
 import android.content.Context
 import android.os.Handler
@@ -31,6 +32,7 @@ import neth.iecal.curbox.data.models.Settings
 import neth.iecal.curbox.data.models.SettingsChangeDelayConfig
 import neth.iecal.curbox.data.models.SettingsChangeDelayPrefs
 import neth.iecal.curbox.data.models.holdsWeakerChanges
+import neth.iecal.curbox.data.models.AppPass
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.data.models.keywordGroupsAsAppGroups
 import neth.iecal.curbox.data.models.moveKeywordGroupsIntoAppGroups
@@ -403,6 +405,7 @@ class DataStoreManager(private val context: Context) {
                     temporarilyDisabledUntilMs = current.reelBlockerConfig.temporarilyDisabledUntilMs
                 ),
                 sipStretchBreakEndsAtMs = current.sipStretchBreakEndsAtMs,
+                appPasses = current.appPasses,
                 // Imported usage lives in this device's database, so another device's flag means nothing here.
                 wellbeingUsageImported = current.wellbeingUsageImported,
                 missedUsageGaps = current.missedUsageGaps,
@@ -798,6 +801,44 @@ class DataStoreManager(private val context: Context) {
         return changed
     }
 
+    /**
+     * Asks to open [packages] for a while, after the change delay. An app can only be in one pass
+     * at a time, so passes can't be lined up back to back to get around the wait. Returns false
+     * when nothing was added.
+     */
+    suspend fun requestAppPass(packages: List<String>, durationMinutes: Int): Boolean {
+        var added = false
+        settingsDataStore.updateData { current ->
+            added = false
+            val delayConfig = current.settingsChangeDelayConfig2
+            if (delayConfig.isHeldByLock(AntiUninstallBridge.isLocked(context))) return@updateData current
+            val clock = current.waitClock.now()
+            val wallNow = System.currentTimeMillis()
+            val passes = current.appPasses.filterNot { it.isOver(clock.timeMs, wallNow) }
+            val taken = passes.flatMapTo(HashSet()) { it.packages }
+            val free = packages.filterNot { it in taken }
+            if (free.isEmpty()) return@updateData current
+            added = true
+            val pass = AppPass.create(
+                id = UUID.randomUUID().toString(),
+                packages = free,
+                durationMinutes = durationMinutes,
+                waitMinutes = if (delayConfig.isEnabled) delayConfig.delayMinutes else 0,
+                clockMs = clock.timeMs,
+                wallMs = wallNow
+            )
+            current.copy(appPasses = passes + pass, waitClock = clock)
+        }
+        return added
+    }
+
+    /** Giving up a pass only makes rules stronger, so it never waits. */
+    suspend fun cancelAppPass(id: String) {
+        settingsDataStore.updateData { current ->
+            current.copy(appPasses = current.appPasses.filterNot { it.id == id })
+        }
+    }
+
     suspend fun temporarilyDisableReelBlocker(durationMinutes: Long): Boolean {
         val untilMs = temporaryDisableDeadline(durationMinutes)
         var changed = false
@@ -908,10 +949,13 @@ class DataStoreManager(private val context: Context) {
             val heldByLock = delayConfig.isHeldByLock(AntiUninstallBridge.isLocked(context))
             val (due, waiting) = delayConfig.pendingChanges.partition { it.appliesAtMs <= now && !heldByLock }
             appliedAny = due.isNotEmpty()
+            val wallNow = System.currentTimeMillis()
+            val passes = current.appPasses.filterNot { it.isOver(now, wallNow) }
+            val pruned = if (passes.size == current.appPasses.size) current else current.copy(appPasses = passes)
             if (due.isEmpty()) {
-                current
+                pruned
             } else {
-                var settings = current
+                var settings = pruned
                 due.forEach { change ->
                     applyPendingValue(settings, change)?.let { settings = it }
                 }
@@ -930,7 +974,8 @@ class DataStoreManager(private val context: Context) {
      */
     private fun Settings.withWaitClockSaved(): Settings {
         val clock = waitClock.now()
-        val isWaiting = settingsChangeDelayConfig2.pendingChanges.any { it.appliesAtMs > clock.timeMs }
+        val isWaiting = settingsChangeDelayConfig2.pendingChanges.any { it.appliesAtMs > clock.timeMs } ||
+            appPasses.any { !it.isOver(clock.timeMs, System.currentTimeMillis()) }
         val isFresh = waitClock.timeMs > 0L &&
             clock.elapsedMs - waitClock.elapsedMs in 0 until WAIT_CLOCK_SAVE_MS
         return if (!isWaiting || isFresh) this else copy(waitClock = clock)

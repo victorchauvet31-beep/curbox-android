@@ -49,6 +49,8 @@ data class Settings(
     val antiUninstallConfig2: OldUninstallLock? = null,
     /** The old lock was undone on update, so the user is asked once to set it up again. */
     val askToSetUpLockAgain: Boolean = false,
+    /** Time given ahead for blocked apps. Never restored from a backup. */
+    val appPasses: List<AppPass> = listOf(),
     /** Measures the settings change delay. */
     val waitClock: WaitClock = WaitClock()
 )

@@ -22,6 +22,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.chip.Chip
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -70,6 +72,8 @@ class TamperProtectionFragment : Fragment() {
     private var pendingDetails: Map<String, CharSequence> = emptyMap()
     /** The choice the user tapped but has not saved, or [View.NO_ID]. */
     private var unsavedChip = View.NO_ID
+    /** The wait typed for the custom chip and not saved yet. */
+    private var customMinutes = 0
 
     private var renderedPendingKey = ""
     private var renderedSections: List<Boolean>? = null
@@ -114,7 +118,11 @@ class TamperProtectionFragment : Fragment() {
         }
         binding.btnHelp.setOnClickListener { showHelp(it) }
         binding.switchAntiUninstall.setOnClickListener { onAntiUninstallClicked() }
-        binding.chipsLoosen.children.forEach { chip -> chip.setOnClickListener { preview(chip.id) } }
+        binding.chipsLoosen.children.forEach { chip ->
+            chip.setOnClickListener {
+                if (chip.id == R.id.chip_custom) askCustomDelay() else preview(chip.id)
+            }
+        }
         binding.btnCancelChoice.setOnClickListener { preview(View.NO_ID) }
         binding.btnSaveChoice.setOnClickListener { saveChoice() }
         binding.btnEscapeKey.setOnClickListener {
@@ -176,7 +184,9 @@ class TamperProtectionFragment : Fragment() {
     private fun render() {
         val delay = requestedDelay ?: return
         val savedChip = savedChip(delay)
-        if (unsavedChip == savedChip) unsavedChip = View.NO_ID
+        if (unsavedChip == savedChip &&
+            (unsavedChip != R.id.chip_custom || customMinutes == delay.delayMinutes)
+        ) unsavedChip = View.NO_ID
         val hasUnsaved = unsavedChip != View.NO_ID
         val shownChip = if (hasUnsaved) unsavedChip else savedChip
         leaveCallback.isEnabled = hasUnsaved
@@ -187,12 +197,23 @@ class TamperProtectionFragment : Fragment() {
             pending = pendingChanges.isNotEmpty()
         )
 
+        val customShown = when {
+            unsavedChip == R.id.chip_custom -> customMinutes
+            savedChip == R.id.chip_custom -> delay.delayMinutes
+            else -> 0
+        }
+        val customLabel = if (customShown > 0) {
+            getString(R.string.change_delay_custom_value, durationText(customShown))
+        } else {
+            getString(R.string.change_delay_custom)
+        }
+        val customChip = binding.chipsLoosen.findViewById<Chip>(R.id.chip_custom)
+        if (customChip.text.toString() != customLabel) customChip.text = customLabel
         if (shownChip != View.NO_ID) binding.chipsLoosen.check(shownChip) else binding.chipsLoosen.clearCheck()
         binding.textLoosenResult.text = if (shownChip == R.id.chip_unlock) {
             getString(R.string.tamper_loosen_result_unlock)
         } else {
-            val wait = chipText(shownChip)
-                ?: SettingsChangeDelayUtils.formatRemaining(requireContext(), delay.delayMinutes * 60_000L)
+            val wait = if (shownChip == R.id.chip_custom) durationText(customShown) else chipText(shownChip)
             getString(R.string.tamper_loosen_result_wait, wait)
         }
         renderPending()
@@ -216,11 +237,43 @@ class TamperProtectionFragment : Fragment() {
     private fun savedChip(delay: SettingsChangeDelayConfig): Int = when {
         delay.isHeldByLock(isLocked) -> R.id.chip_unlock
         delay.isEnabled && delay.delayMinutes > 0 ->
-            chipMinutes.entries.find { it.value == delay.delayMinutes }?.key ?: View.NO_ID
+            chipMinutes.entries.find { it.value == delay.delayMinutes }?.key ?: R.id.chip_custom
         else -> R.id.chip_now
     }
 
     private fun chipText(chipId: Int): CharSequence? = binding.chipsLoosen.findViewById<Chip>(chipId)?.text
+
+    private fun durationText(minutes: Int): String =
+        getString(R.string.duration_hours_minutes, minutes / 60, minutes % 60)
+
+    private fun askCustomDelay() {
+        val content = layoutInflater.inflate(R.layout.dialog_custom_delay, null)
+        val hours = content.findViewById<TextInputEditText>(R.id.input_delay_hours)
+        val minutes = content.findViewById<TextInputEditText>(R.id.input_delay_minutes)
+        val hoursLayout = content.findViewById<TextInputLayout>(R.id.layout_delay_hours)
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.custom_delay_title)
+            .setView(content)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val total = (hours.text?.toString()?.toIntOrNull() ?: 0) * 60 +
+                    (minutes.text?.toString()?.toIntOrNull() ?: 0)
+                if (total !in 1..SettingsChangeDelayConfig.MAX_DELAY_MINUTES) {
+                    hoursLayout.error = getString(R.string.custom_delay_invalid)
+                } else {
+                    customMinutes = total
+                    dialog.dismiss()
+                    preview(R.id.chip_custom)
+                }
+            }
+        }
+        // Tapping the chip checks it, so a closed dialog has to put the old choice back.
+        dialog.setOnDismissListener { if (_binding != null) render() }
+        dialog.show()
+    }
 
     /** Opens and closes parts of the screen, with a transition only when something really moves. */
     private fun showSections(loosenResult: Boolean, unsaved: Boolean, pending: Boolean) {
@@ -305,7 +358,7 @@ class TamperProtectionFragment : Fragment() {
             R.id.chip_unlock -> liveDelay.copy(requireTamperProtectionOff = true)
             else -> requested.copy(
                 isEnabled = true,
-                delayMinutes = chipMinutes.getValue(unsavedChip),
+                delayMinutes = if (unsavedChip == R.id.chip_custom) customMinutes else chipMinutes.getValue(unsavedChip),
                 requireTamperProtectionOff = false
             )
         }

@@ -28,7 +28,9 @@ import neth.iecal.curbox.R
 import neth.iecal.curbox.data.db.BlockEventEntity
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppGroupConfig
+import neth.iecal.curbox.data.models.AppPass
 import neth.iecal.curbox.data.models.AppUsageConfig
+import neth.iecal.curbox.data.models.WaitClock
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.services.BaseBlockingService
 import neth.iecal.curbox.trackers.GhostAppDetector
@@ -106,6 +108,12 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
     private var onEachOpenGroupIds: Set<String> = emptySet()
     @Volatile
     private var ghostApps: Set<String> = emptySet()
+    @Volatile
+    private var appPasses: List<AppPass> = emptyList()
+    @Volatile
+    private var waitClock = WaitClock()
+    // The pass that let the app in use open, so its end is noticed even without a new app switch.
+    private var passInUse: AppPass? = null
     // Holds the warning config last shown per group, used for the cooldown intent's default duration.
     private val appBlockerWarningScrnConfgs = ConcurrentHashMap<String, AppBlockerWarningScreenConfig>()
 
@@ -157,7 +165,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         }
         forgetWarningIfUserLeft(packageName)
 
-        if (lastPackage == packageName || ignoredApps.contains(packageName)) {
+        val passEnded = passInUse?.let { packageName in it.packages && runningPass(packageName) == null } == true
+        if ((lastPackage == packageName && !passEnded) || ignoredApps.contains(packageName)) {
             return
         }
         // A ghost app's blip does not end the app in use, unless the ghost is blocked itself.
@@ -168,6 +177,14 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
 
         val now = System.currentTimeMillis()
         usageDeadline = null
+        passInUse = null
+
+        val pass = if (blockedAppsList[packageName] != null) runningPass(packageName) else null
+        if (pass != null) {
+            showPassTimer(packageName, pass, now)
+            lastPackage = packageName
+            return
+        }
 
         val groupEntries = blockedAppsList[packageName]
             ?.takeUnless { AntiUninstallBridge.isCommitmentLock(service, packageName) }
@@ -260,6 +277,24 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         showNextCooldownNotification()
 
         lastPackage = packageName
+    }
+
+    private fun runningPass(packageName: String): AppPass? {
+        val clockMs = waitClock.now().timeMs
+        val wallMs = System.currentTimeMillis()
+        return appPasses.firstOrNull { packageName in it.packages && it.isRunning(clockMs, wallMs) }
+    }
+
+    private fun showPassTimer(packageName: String, pass: AppPass, now: Long) {
+        val remaining = pass.remainingMs(waitClock.now().timeMs, now)
+        passInUse = pass
+        usageDeadline = UsageDeadline(packageName, now + remaining)
+        notificationManager.startTimer(
+            totalMillis = remaining,
+            timerId = "app_pass:${pass.id}",
+            title = service.getString(R.string.pass_notification_title)
+        )
+        setUpForcedRefreshChecker("pass:$packageName", now + remaining)
     }
 
     /** The home screen also shows briefly before the warning appears, which is not leaving it. */
@@ -357,6 +392,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                     }
                 }
 
+                appPasses = settings.appPasses
+                waitClock = settings.waitClock
                 ghostApps = GhostAppDetector.ignorableGhostApps(service, settings.ghostAppsConfig)
                 onEachOpenGroupIds = groups
                     .filter { it.warningScreenConfig.isOnOpenConfig }
@@ -500,6 +537,7 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
      * Shows the warning screen and returns true when one of the app's groups still blocks it.
      */
     fun onSuspendedAppOpened(packageName: String): Boolean {
+        if (runningPass(packageName) != null) return false
         val now = System.currentTimeMillis()
         val entry = blockedAppsList[packageName]?.firstOrNull { entry ->
             runBlocking { isEntryBlocked(entry, now) }
@@ -532,6 +570,17 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                             val change = schedule.activeWindow(now)?.endMs ?: schedule.nextChangeAfter(now)
                             if (change != null && change > now) nextCheck = minOf(nextCheck, change)
                             if (isEntryBlocked(entry, now)) packages += entry.groupPackages
+                        }
+                        val clockMs = waitClock.now().timeMs
+                        for (pass in appPasses) {
+                            if (pass.isOver(clockMs, now)) continue
+                            val changeAt = if (pass.isWaiting(clockMs, now)) {
+                                now + (pass.startsAtMs - clockMs)
+                            } else {
+                                packages -= pass.packages.toSet()
+                                now + pass.remainingMs(clockMs, now)
+                            }
+                            if (changeAt > now) nextCheck = minOf(nextCheck, changeAt)
                         }
                     }
                     handler.removeCallbacks(suspensionRefresh)

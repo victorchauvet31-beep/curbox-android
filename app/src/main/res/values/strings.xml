@@ -1007,6 +1007,31 @@
     <string name="change_delay_12h">12 hours</string>
     <string name="change_delay_1d">1 day</string>
     <string name="change_delay_2d">2 days</string>
+    <string name="change_delay_custom">Custom</string>
+    <string name="change_delay_custom_value">Custom: %1$s</string>
+    <string name="custom_delay_title">Choose your own wait</string>
+    <string name="custom_delay_hours">Hours</string>
+    <string name="custom_delay_invalid">Enter a wait from 1 minute to 48 hours.</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="pass_title">Time passes</string>
+    <string name="pass_desc">Plan some time with a blocked app. It closes again by itself.</string>
+    <string name="pass_new">Get time ahead</string>
+    <string name="pass_pick_apps">Apps</string>
+    <string name="pass_pick_duration">How long</string>
+    <string name="pass_30m">30 minutes</string>
+    <string name="pass_2h">2 hours</string>
+    <string name="pass_wait_info">Your time starts after a wait of %1$s. It runs even if you do not use it.</string>
+    <string name="pass_no_wait_info">Your time starts now. To add a wait first, set a delay in Tamper protection.</string>
+    <string name="pass_confirm">Ask for this time</string>
+    <string name="pass_error_no_app">Pick at least one app.</string>
+    <string name="pass_error_duration">Enter a number of minutes from 5 to 720.</string>
+    <string name="pass_locked">Unlock the commitment lock first to ask for time.</string>
+    <string name="pass_no_apps">There is no blocked app left to pick.</string>
+    <string name="pass_opens_in">Opens in %1$s</string>
+    <string name="pass_open_for">Open for %1$s more</string>
+    <string name="pass_cancel">Cancel</string>
+    <string name="pass_end_now">End now</string>
+    <string name="pass_notification_title">Time left on your pass</string>
     <string name="change_delay_help_popup">When enabled, changes that weaken a rule wait before they apply. This gives you time to reconsider them.</string>
 
     <!-- Tamper protection: waiting changes -->

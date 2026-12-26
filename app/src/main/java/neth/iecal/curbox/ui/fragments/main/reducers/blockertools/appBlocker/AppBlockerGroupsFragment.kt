@@ -59,6 +59,7 @@ class AppBlockerGroupsFragment : Fragment() {
     private val viewModel: AppBlockerSettingViewModel by activityViewModels()
     private val adapter = AppGroupAdapter()
     private val disableWarningGate = DisableWarningGate(this)
+    private var passesCard: AppPassesCard? = null
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -87,6 +88,7 @@ class AppBlockerGroupsFragment : Fragment() {
 
         rvGroups.layoutManager = LinearLayoutManager(requireContext())
         rvGroups.adapter = adapter
+        passesCard = AppPassesCard(this, view, viewModel)
 
         return view
     }
@@ -94,6 +96,10 @@ class AppBlockerGroupsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { passesCard?.run() }
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.listedGroups.collectLatest { groups ->
@@ -115,6 +121,11 @@ class AppBlockerGroupsFragment : Fragment() {
                 }
             }
         }
+    }
+
+    override fun onDestroyView() {
+        passesCard = null
+        super.onDestroyView()
     }
 
     inner class AppGroupAdapter :

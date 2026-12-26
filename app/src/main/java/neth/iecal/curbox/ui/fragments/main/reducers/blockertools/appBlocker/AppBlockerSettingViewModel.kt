@@ -83,6 +83,16 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     val listedGroups: StateFlow<List<ListedGroup<AppGroup>>> = _listedGroups
     private val _temporaryDisableAvailable = MutableStateFlow(true)
     val temporaryDisableAvailable: StateFlow<Boolean> = _temporaryDisableAvailable
+    /** The settings as enforced now, for the time passes card. */
+    val liveSettings = dataStoreManager.settings
+
+    suspend fun requestPass(packages: List<String>, durationMinutes: Int): Boolean =
+        dataStoreManager.requestAppPass(packages, durationMinutes)
+
+    fun cancelPass(id: String) {
+        viewModelScope.launch { dataStoreManager.cancelAppPass(id) }
+    }
+
     init {
         viewModelScope.launch {
             dataStoreManager.liveAndRequested.collectLatest { settings ->
