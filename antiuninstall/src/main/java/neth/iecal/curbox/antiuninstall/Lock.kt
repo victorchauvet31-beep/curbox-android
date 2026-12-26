@@ -17,6 +17,7 @@ object Lock {
     private const val KEY_PASSWORD = "password_hash"
     private const val KEY_BLOCK_ADB = "block_adb"
     private const val KEY_DNS_HOST = "dns_host"
+    private const val KEY_BLOCK_APK = "block_apk_installs"
 
     private const val DAY_MS = 24 * 60 * 60_000L
 
@@ -36,7 +37,12 @@ object Lock {
     // Older versions took up to 999 days, so locks made then are held to the cap too.
     fun waitDays(context: Context) = prefs(context).getInt(KEY_DAYS, 1).coerceIn(1, MAX_WAIT_DAYS)
 
-    fun blocksAdb(context: Context) = prefs(context).getBoolean(KEY_BLOCK_ADB, false)
+    // Installing over USB would skip the block on APK files, so that one closes debugging too.
+    fun blocksAdb(context: Context) =
+        prefs(context).getBoolean(KEY_BLOCK_ADB, false) || blocksApkInstalls(context)
+
+    /** An edited Curbox can only get in as an APK file, so this makes an update wait for the unlock. */
+    fun blocksApkInstalls(context: Context) = prefs(context).getBoolean(KEY_BLOCK_APK, false)
 
     /** The Private DNS host kept in place while locked, or null when the DNS is left alone. */
     fun dnsHost(context: Context): String? =
@@ -48,7 +54,15 @@ object Lock {
         return days * if (BuildConfig.DEBUG) 60_000L else DAY_MS
     }
 
-    fun lock(context: Context, mode: Mode, days: Int, password: String, blockAdb: Boolean, dnsHost: String?) {
+    fun lock(
+        context: Context,
+        mode: Mode,
+        days: Int,
+        password: String,
+        blockAdb: Boolean,
+        blockApkInstalls: Boolean,
+        dnsHost: String?
+    ) {
         if (!Protection.isSetUp(context)) return
         prefs(context).edit()
             .putBoolean(KEY_LOCKED, true)
@@ -56,6 +70,7 @@ object Lock {
             .putInt(KEY_DAYS, days.coerceIn(1, MAX_WAIT_DAYS))
             .putString(KEY_PASSWORD, if (mode == Mode.PASSWORD) hash(password) else "")
             .putBoolean(KEY_BLOCK_ADB, blockAdb)
+            .putBoolean(KEY_BLOCK_APK, blockApkInstalls)
             .putString(KEY_DNS_HOST, dnsHost.orEmpty())
             .commit()
         ReleaseTimer(context).cancel()

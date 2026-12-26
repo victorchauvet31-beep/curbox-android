@@ -94,6 +94,10 @@ class MainActivity : AppCompatActivity() {
         binding.dnsSwitch.setOnCheckedChangeListener { _, _ -> renderForm() }
         binding.inputDns.doAfterTextChanged { renderDns() }
         if (savedInstanceState == null) PrivateDns.currentHost(this)?.let { binding.inputDns.setText(it) }
+        binding.apkSwitch.setOnCheckedChangeListener { _, on ->
+            if (on) binding.adbSwitch.isChecked = true
+            binding.adbSwitch.isEnabled = !on
+        }
         binding.lockButton.setOnClickListener { onLockClicked() }
         binding.removeButton.setOnClickListener { confirmRemove() }
         binding.transferButton.setOnClickListener { chooseTransferTarget() }
@@ -178,6 +182,7 @@ class MainActivity : AppCompatActivity() {
         // USB debugging is only chosen while setting the lock, so a stray tap here can't cut off adb.
         binding.adbLockedText.text =
             getString(if (Lock.blocksAdb(this)) R.string.adb_locked else R.string.adb_open)
+        binding.apkLockedText.isVisible = Lock.blocksApkInstalls(this)
         val dnsHost = Lock.dnsHost(this)
         binding.dnsLockedText.isVisible = dnsHost != null
         if (dnsHost != null) binding.dnsLockedText.text = getString(R.string.dns_locked, dnsHost)
@@ -407,8 +412,9 @@ class MainActivity : AppCompatActivity() {
         val mode = if (usePassword) Lock.Mode.PASSWORD else Lock.Mode.WAIT
         val days = selectedDays().coerceAtLeast(1)
         val blockAdb = binding.adbSwitch.isChecked
+        val blockApk = binding.apkSwitch.isChecked
         if (dnsHost == null) {
-            Lock.lock(this, mode, days, password, blockAdb, null)
+            Lock.lock(this, mode, days, password, blockAdb, blockApk, null)
             onLocked()
             return
         }
@@ -420,7 +426,7 @@ class MainActivity : AppCompatActivity() {
         val app = applicationContext
         Thread {
             val check = PrivateDns.tryHost(app, dnsHost)
-            if (check == PrivateDns.Check.WORKS) Lock.lock(app, mode, days, password, blockAdb, dnsHost)
+            if (check == PrivateDns.Check.WORKS) Lock.lock(app, mode, days, password, blockAdb, blockApk, dnsHost)
             dnsFailure = when (check) {
                 PrivateDns.Check.WORKS -> null
                 PrivateDns.Check.UNREACHABLE -> dnsText to R.string.dns_error_unreachable

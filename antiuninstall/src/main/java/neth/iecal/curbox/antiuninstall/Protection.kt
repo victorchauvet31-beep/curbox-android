@@ -109,6 +109,13 @@ object Protection {
         // A shell user can undo almost anything an app sets up, for example by revoking this
         // app's WRITE_SECURE_SETTINGS grant. Turning off debugging closes every adb route at once.
         setRestriction(dpm, admin, UserManager.DISALLOW_DEBUGGING_FEATURES, locked && Lock.blocksAdb(context))
+        // The Play Store keeps updating apps. Only APK files opened on the phone are refused.
+        val blockApk = locked && Lock.blocksApkInstalls(context)
+        setRestriction(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, blockApk)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // An update installed from another profile would replace Curbox for this one too.
+            setRestriction(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, blockApk)
+        }
         if (PrivateDns.isSupported()) {
             // Unlocking only lets the DNS be changed again. It stays on the host the user picked.
             val lockDns = locked && Lock.dnsHost(context) != null
