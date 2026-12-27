@@ -165,9 +165,9 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         }
         forgetWarningIfUserLeft(packageName)
 
-        val breakEnded = breakInUse?.let { used ->
-            used.covers(used.groupId, packageName) && runningBreak(used.groupId, packageName) == null
-        } == true || breakInUse?.let { packageName in it.packages && runningBreak(it.groupId, packageName) == null } == true
+        val breakEnded = breakInUse?.let {
+            it.covers(it.groupId, packageName) && runningBreak(it.groupId, packageName) == null
+        } == true
         if ((lastPackage == packageName && !breakEnded) || ignoredApps.contains(packageName)) {
             return
         }
