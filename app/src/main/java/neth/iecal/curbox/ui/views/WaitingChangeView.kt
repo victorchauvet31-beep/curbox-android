@@ -19,9 +19,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.GatedSettingsField
+import neth.iecal.curbox.data.models.GroupBreak
+import neth.iecal.curbox.data.models.Settings
 import neth.iecal.curbox.databinding.ViewWaitingChangeBinding
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.SettingsChangeDelayUtils
+import neth.iecal.curbox.utils.TimeTools
 import neth.iecal.curbox.utils.WaitingChange
 
 /**
@@ -35,7 +38,12 @@ class WaitingChangeView @JvmOverloads constructor(
 
     private val binding = ViewWaitingChangeBinding.inflate(LayoutInflater.from(context), this)
     private var change: WaitingChange? = null
-    private val tick = Runnable { renderText() }
+    private var breakState: BreakState? = null
+    private var onStart: (() -> Unit)? = null
+    private var onPassword: (() -> Unit)? = null
+    private val tick = Runnable { if (breakState != null) renderBreak() else renderText() }
+
+    private class BreakState(val groupBreak: GroupBreak, val settings: Settings, val isLocked: Boolean)
 
     init {
         isVisible = false
@@ -67,7 +75,59 @@ class WaitingChangeView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Shows a break that has not started yet: how long it still waits, then the button that starts
+     * its time. Hidden for null and for a running break, which is no longer waiting for anything.
+     */
+    fun showBreak(
+        groupBreak: GroupBreak?,
+        settings: Settings,
+        isLocked: Boolean,
+        details: String,
+        onStart: () -> Unit,
+        onCancel: () -> Unit,
+        onPassword: () -> Unit
+    ) {
+        change = null
+        removeCallbacks(tick)
+        breakState = groupBreak?.takeUnless { it.isStarted }?.let { BreakState(it, settings, isLocked) }
+        isVisible = breakState != null
+        if (breakState == null) return
+        binding.textWaitingDetails.isVisible = details.isNotEmpty()
+        binding.textWaitingDetails.text = details
+        binding.btnUndoWaiting.setText(R.string.waiting_keep_on)
+        binding.btnUndoWaiting.setOnClickListener { onCancel() }
+        this.onStart = onStart
+        this.onPassword = onPassword
+        renderBreak()
+    }
+
+    private fun renderBreak() {
+        removeCallbacks(tick)
+        val state = breakState ?: return
+        val config = state.settings.settingsChangeDelayConfig2
+        val remaining = state.groupBreak.readyAtMs - state.settings.waitClock.now().timeMs
+        val heldByLock = config.isHeldByLock(state.isLocked)
+        val length = TimeTools.formatTimeForWidget(state.groupBreak.durationMinutes * 60_000L)
+        binding.textWaiting.text = when {
+            heldByLock -> context.getString(R.string.break_waiting_lock, length)
+            remaining > 0L ->
+                context.getString(R.string.break_waiting, length, SettingsChangeDelayUtils.formatWait(remaining))
+            else -> context.getString(R.string.break_ready, length)
+        }
+        val canStart = !heldByLock && remaining <= 0L
+        val canSkip = !heldByLock && remaining > 0L && config.passwordHash.isNotEmpty()
+        binding.btnStartBreak.isVisible = canStart || canSkip
+        binding.btnStartBreak.setText(if (canStart) R.string.break_start else R.string.delay_password_use)
+        binding.btnStartBreak.setOnClickListener { if (canStart) onStart?.invoke() else onPassword?.invoke() }
+        if (isAttachedToWindow && !heldByLock && remaining > 0L) {
+            postDelayed(tick, (remaining - 1L) % 60_000L + 1L)
+        }
+    }
+
     fun show(waiting: WaitingChange?, details: List<String>, onUndo: () -> Unit) {
+        breakState = null
+        binding.btnStartBreak.isVisible = false
         change = waiting
         isVisible = waiting != null
         if (waiting == null) {
@@ -121,7 +181,7 @@ class WaitingChangeView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        renderText()
+        tick.run()
     }
 
     override fun onDetachedFromWindow() {

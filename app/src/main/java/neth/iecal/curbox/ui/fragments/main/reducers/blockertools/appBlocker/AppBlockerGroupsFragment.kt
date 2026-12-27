@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import android.widget.Toast
 import neth.iecal.curbox.utils.ViewUtils
 import androidx.appcompat.widget.PopupMenu
 import androidx.fragment.app.Fragment
@@ -22,17 +23,21 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.switchmaterial.SwitchMaterial
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import neth.iecal.curbox.Constants
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.AppGroup
+import neth.iecal.curbox.data.models.Settings
 import neth.iecal.curbox.ui.activity.FragmentActivity
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
 import neth.iecal.curbox.ui.fragments.main.usage.SmartGroupsBottomSheet
 import neth.iecal.curbox.ui.views.WaitingChangeText
 import neth.iecal.curbox.ui.views.WaitingChangeView
+import neth.iecal.curbox.utils.DelayPasswordDialog
 import neth.iecal.curbox.utils.ListedGroup
+import neth.iecal.curbox.utils.SettingsChangeDelayUtils
 import neth.iecal.curbox.utils.TimeTools
 import neth.iecal.curbox.utils.TemporaryDisableDialog
 import neth.iecal.curbox.utils.WaitingChange
@@ -59,7 +64,6 @@ class AppBlockerGroupsFragment : Fragment() {
     private val viewModel: AppBlockerSettingViewModel by activityViewModels()
     private val adapter = AppGroupAdapter()
     private val disableWarningGate = DisableWarningGate(this)
-    private var passesCard: AppPassesCard? = null
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -88,7 +92,6 @@ class AppBlockerGroupsFragment : Fragment() {
 
         rvGroups.layoutManager = LinearLayoutManager(requireContext())
         rvGroups.adapter = adapter
-        passesCard = AppPassesCard(this, view, viewModel)
 
         return view
     }
@@ -97,7 +100,16 @@ class AppBlockerGroupsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         
         viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { passesCard?.run() }
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.liveState.collectLatest { state ->
+                    adapter.notifyDataSetChanged()
+                    // Keeps the time left of a running break current.
+                    while (state?.live?.appBreaks?.any { it.isStarted } == true) {
+                        delay(20_000L)
+                        adapter.notifyDataSetChanged()
+                    }
+                }
+            }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -123,11 +135,6 @@ class AppBlockerGroupsFragment : Fragment() {
         }
     }
 
-    override fun onDestroyView() {
-        passesCard = null
-        super.onDestroyView()
-    }
-
     inner class AppGroupAdapter :
         ListAdapter<ListedGroup<AppGroup>, AppGroupAdapter.ViewHolder>(DIFF) {
 
@@ -137,6 +144,7 @@ class AppBlockerGroupsFragment : Fragment() {
             val tvRemaining: TextView = view.findViewById(R.id.tv_group_remaining)
             val switchActive: SwitchMaterial = view.findViewById(R.id.switch_group_active)
             val waitingChange: WaitingChangeView = view.findViewById(R.id.waiting_change)
+            val waitingBreak: WaitingChangeView = view.findViewById(R.id.waiting_break)
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -155,14 +163,30 @@ class AppBlockerGroupsFragment : Fragment() {
             holder.tvRemaining.visibility = View.GONE
             holder.tvRemaining.tag = group.id
             val temporaryRemaining = group.temporarilyDisabledUntilMs - System.currentTimeMillis()
-            if (group.temporarilyDisabledUntilMs == TemporaryDisableDialog.UNTIL_MANUALLY_ENABLED) {
+            val state = viewModel.liveState.value
+            val clockMs = state?.live?.waitClock?.now()?.timeMs ?: 0L
+            val wallMs = System.currentTimeMillis()
+            val groupBreak = state?.live?.appBreaks
+                ?.find { it.groupId == group.id && !it.isOver(clockMs, wallMs) }
+            val running = groupBreak?.takeIf { it.isRunning(clockMs, wallMs) }
+            val isOffForBreak = running?.isWholeGroup == true
+
+            if (running != null) {
+                val left = SettingsChangeDelayUtils.formatRemaining(requireContext(), running.remainingMs(clockMs, wallMs))
+                holder.tvRemaining.text = if (running.isWholeGroup) {
+                    getString(R.string.break_group_back, left)
+                } else {
+                    getString(R.string.break_apps_back, appNames(running.packages), left)
+                }
+                holder.tvRemaining.visibility = View.VISIBLE
+            } else if (group.temporarilyDisabledUntilMs == TemporaryDisableDialog.UNTIL_MANUALLY_ENABLED) {
                 holder.tvRemaining.text =
                     getString(R.string.temporary_disable_until_manually_enabled)
                 holder.tvRemaining.visibility = View.VISIBLE
             } else if (temporaryRemaining > 0L) {
                 holder.tvRemaining.text = getString(
                     R.string.temporary_disable_until,
-                    neth.iecal.curbox.utils.SettingsChangeDelayUtils.formatRemaining(
+                    SettingsChangeDelayUtils.formatRemaining(
                         requireContext(),
                         temporaryRemaining
                     )
@@ -193,13 +217,36 @@ class AppBlockerGroupsFragment : Fragment() {
                 viewModel.undoWaitingChange(group.id)
             }
 
+            holder.waitingBreak.showBreak(
+                groupBreak,
+                state?.live ?: Settings(),
+                state?.isLocked == true,
+                groupBreak?.takeUnless { it.isWholeGroup }
+                    ?.let { getString(R.string.break_apps, appNames(it.packages)) }
+                    .orEmpty(),
+                onStart = { groupBreak?.let { viewModel.startBreak(it.id) } },
+                onCancel = { groupBreak?.let { viewModel.cancelBreak(it.id) } },
+                onPassword = {
+                    groupBreak?.let { waiting ->
+                        DelayPasswordDialog.ask(this@AppBlockerGroupsFragment) {
+                            viewModel.skipBreakWait(waiting.id, it)
+                        }
+                    }
+                }
+            )
+
+            val isOn = group.isActive && !isOffForBreak
             holder.switchActive.setOnCheckedChangeListener(null)
-            holder.switchActive.isChecked = group.isActive
+            holder.switchActive.isChecked = isOn
 
             holder.switchActive.setOnCheckedChangeListener { _, isChecked ->
                 // The switch shows what works right now, so it only moves once the change is live.
-                holder.switchActive.isChecked = group.isActive
-                if (isChecked) turnOnGroup(group) else askToTurnOffGroup(item)
+                holder.switchActive.isChecked = isOn
+                when {
+                    !isChecked -> askToTurnOffGroup(item)
+                    running != null && isOffForBreak -> viewModel.cancelBreak(running.id)
+                    else -> turnOnGroup(group)
+                }
             }
 
             holder.itemView.setOnClickListener {
@@ -239,16 +286,28 @@ class AppBlockerGroupsFragment : Fragment() {
     }
 
     private fun turnOffGroup(group: AppGroup) {
-        if (viewModel.temporaryDisableAvailable.value) {
-            TemporaryDisableDialog.show(
-                this,
-                getString(R.string.temporary_disable_title, group.name)
-            ) { minutes ->
-                viewModel.temporarilyDisableGroup(group.id, minutes)
+        TemporaryDisableDialog.show(
+            this,
+            getString(R.string.temporary_disable_title, group.name)
+        ) { minutes ->
+            if (minutes == TemporaryDisableDialog.UNTIL_MANUALLY_ENABLED) {
+                viewModel.setGroupActive(group.id, false)
+            } else {
+                viewLifecycleOwner.lifecycleScope.launch {
+                    if (!viewModel.requestBreak(group.id, emptyList(), minutes.toInt())) {
+                        Toast.makeText(requireContext(), R.string.break_already, Toast.LENGTH_LONG).show()
+                    }
+                }
             }
-            return
         }
-        viewModel.setGroupActive(group.id, false)
+    }
+
+    private fun appNames(packages: List<String>): String {
+        val manager = requireContext().packageManager
+        return packages.joinToString(", ") { pkg ->
+            runCatching { manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString() }
+                .getOrDefault(pkg)
+        }
     }
 
     private fun showOptionsMenu(anchor: View) {

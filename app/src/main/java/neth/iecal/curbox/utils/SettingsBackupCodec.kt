@@ -101,7 +101,7 @@ object SettingsBackupCodec {
             pendingChanges = emptyList(),
             passwordHash = ""
         ),
-        appPasses = emptyList(),
+        appBreaks = emptyList(),
         waitClock = WaitClock(),
         antiUninstallConfig2 = null,
         askToSetUpLockAgain = false,

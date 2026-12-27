@@ -1014,7 +1014,7 @@
     <string name="custom_delay_invalid">Enter a wait from 1 minute to 48 hours.</string>
     <string name="duration_hours_minutes">%1$d h %2$d min</string>
     <string name="delay_password_title">Password</string>
-    <string name="delay_password_desc">Skips the wait for a change or a time pass. For more friction, let a friend type it and keep it secret.</string>
+    <string name="delay_password_desc">Skips the wait for a change or a break. For more friction, let a friend type it and keep it secret.</string>
     <string name="delay_password_set">Set a password</string>
     <string name="delay_password_remove">Remove password</string>
     <string name="delay_password_remove_message">Removing works right away. A new password waits like any looser rule.</string>
@@ -1028,28 +1028,6 @@
     <string name="protected_apps_choose">Choose apps</string>
     <string name="protected_apps_needs_lock">Needs Commitment Lock to be set up.</string>
     <string name="protected_apps_old_lock">Update Commitment Lock to protect these apps.</string>
-    <string name="pass_title">Time passes</string>
-    <string name="pass_desc">Plan some time with a blocked app. It closes again by itself.</string>
-    <string name="pass_new">Get time ahead</string>
-    <string name="pass_pick_apps">Apps</string>
-    <string name="pass_pick_duration">How long</string>
-    <string name="pass_30m">30 minutes</string>
-    <string name="pass_2h">2 hours</string>
-    <string name="pass_wait_info">Your time is ready after a wait of %1$s. Tap Start when you want it. It then runs even if you do not use it.</string>
-    <string name="pass_no_wait_info">Your time is ready right away. Tap Start when you want it. To add a wait first, set a delay in Tamper protection.</string>
-    <string name="pass_confirm">Ask for this time</string>
-    <string name="pass_error_no_app">Pick at least one app.</string>
-    <string name="pass_error_duration">Enter a number of minutes from 5 to 720.</string>
-    <string name="pass_locked">Unlock the commitment lock first to ask for time.</string>
-    <string name="pass_no_apps">There is no blocked app left to pick.</string>
-    <string name="pass_ready_in">Ready in %1$s</string>
-    <string name="pass_ready">Ready. %1$s of time.</string>
-    <string name="pass_start">Start</string>
-    <string name="pass_delete">Delete</string>
-    <string name="pass_open_for">Open for %1$s more</string>
-    <string name="pass_cancel">Cancel</string>
-    <string name="pass_end_now">End now</string>
-    <string name="pass_notification_title">Time left on your pass</string>
     <string name="change_delay_help_popup">When enabled, changes that weaken a rule wait before they apply. This gives you time to reconsider them.</string>
 
     <!-- Tamper protection: waiting changes -->
@@ -2315,4 +2293,14 @@
     <string name="block_log_clear">Clear log</string>
     <string name="block_log_clear_title">Clear the log?</string>
     <string name="block_log_clear_message">This removes every blocked attempt from the list. You can\'t get them back.</string>
+    <string name="break_waiting">Off for %1$s. Ready in %2$s.</string>
+    <string name="break_waiting_lock">Off for %1$s. Ready after you unlock the commitment lock.</string>
+    <string name="break_ready">Ready. Off for %1$s once you start.</string>
+    <string name="break_start">Start</string>
+    <string name="break_apps">Apps: %1$s</string>
+    <string name="break_group_back">Back on in %1$s</string>
+    <string name="break_apps_back">%1$s open. Blocked again in %2$s</string>
+    <string name="break_remove_title">How long should these apps be open?</string>
+    <string name="break_already">This group already has a break. Cancel it first.</string>
+    <string name="break_notification_title">Time left before blocking returns</string>
 </resources>

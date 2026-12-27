@@ -32,12 +32,12 @@ class DelayPasswordTest {
 
     @Test
     fun onlyTheRightPasswordSkipsAWait() {
-        val pass = AppPass.create("pass", listOf("video.app"), 60, 60, 1000)
-        val settings = withPassword(delayed).copy(appPasses = listOf(pass))
+        val pass = GroupBreak("pass", "g", durationMinutes = 60, readyAtMs = 1000 + 60 * 60_000L)
+        val settings = withPassword(delayed).copy(appBreaks = listOf(pass))
         assertNull(settings.skipWait("pass", "wrong!!", 2000, false))
         val skipped = settings.skipWait("pass", "secret1", 2000, false)
         assertNotNull(skipped)
-        assertTrue(skipped!!.appPasses.single().isReady(2000))
+        assertTrue(skipped!!.appBreaks.single().isReady(2000))
     }
 
     @Test
@@ -50,7 +50,7 @@ class DelayPasswordTest {
     fun theCommitmentLockStillHolds() {
         val held = withPassword(
             Settings(settingsChangeDelayConfig2 = SettingsChangeDelayConfig(requireTamperProtectionOff = true))
-        ).copy(appPasses = listOf(AppPass.create("pass", listOf("a"), 60, 60, 1000)))
+        ).copy(appBreaks = listOf(GroupBreak("pass", "g", durationMinutes = 60, readyAtMs = 1000 + 60 * 60_000L)))
         assertNull(held.skipWait("pass", "secret1", 2000, true))
     }
 }

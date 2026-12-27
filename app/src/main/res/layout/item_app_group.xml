@@ -61,6 +61,13 @@
         </LinearLayout>
 
         <neth.iecal.curbox.ui.views.WaitingChangeView
+            android:id="@+id/waiting_break"
+            style="@style/Widget.Curbox.WaitingChange"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:cardCornerRadius="0dp" />
+
+        <neth.iecal.curbox.ui.views.WaitingChangeView
             android:id="@+id/waiting_change"
             style="@style/Widget.Curbox.WaitingChange"
             android:layout_width="match_parent"

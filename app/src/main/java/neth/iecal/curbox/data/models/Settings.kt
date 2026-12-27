@@ -52,7 +52,7 @@ data class Settings(
     /** Apps the Commitment Lock app keeps installed. Removing one waits out the change delay. */
     val protectedApps: List<String> = listOf(),
     /** Time given ahead for blocked apps. Never restored from a backup. */
-    val appPasses: List<AppPass> = listOf(),
+    val appBreaks: List<GroupBreak> = listOf(),
     /** Measures the settings change delay. */
     val waitClock: WaitClock = WaitClock()
 )

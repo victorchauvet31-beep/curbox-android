@@ -39,6 +39,8 @@ import neth.iecal.curbox.data.db.WebsiteStatsEntity
 import neth.iecal.curbox.data.models.AppUsageConfig
 import neth.iecal.curbox.data.models.FocusBlockMode
 import neth.iecal.curbox.data.models.AppGroup
+import neth.iecal.curbox.data.models.GroupBreak
+import neth.iecal.curbox.data.models.WaitClock
 import neth.iecal.curbox.data.models.hasWebsites
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.hardcoded.URL_BAR_ID_LIST
@@ -80,7 +82,22 @@ class KeywordBlocker : BaseBlocker() {
     private lateinit var usageStats: UsageStatsHelper
 
     // App groups that list websites. Their apps and websites share one usage limit.
-    private var activeGroups = listOf<AppGroup>()
+    @Volatile
+    private var loadedGroups: List<AppGroup> = emptyList()
+    @Volatile
+    private var appBreaks: List<GroupBreak> = emptyList()
+    @Volatile
+    private var waitClock = WaitClock()
+
+    /** The loaded groups without the ones a break has turned off right now. */
+    private val activeGroups: List<AppGroup>
+        get() {
+            val clockMs = waitClock.now().timeMs
+            val wallMs = System.currentTimeMillis()
+            val off = appBreaks.filter { it.isWholeGroup && it.isRunning(clockMs, wallMs) }
+            return if (off.isEmpty()) loadedGroups
+            else loadedGroups.filterNot { group -> off.any { it.groupId == group.id } }
+        }
     // Maps group ID → its compiled websites and keywords
     private var groupPatternMap = mapOf<String, CompiledKeywords>()
 
@@ -438,11 +455,13 @@ class KeywordBlocker : BaseBlocker() {
                     keywordConfig.isActive && keywordConfig.blockAllExceptSupported
                 browserBlocker.isTurnedOn = isUnsupportedBrowserBlockingOn
 
-                activeGroups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs()
+                appBreaks = settings.appBreaks
+                waitClock = settings.waitClock
+                loadedGroups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs()
                     .filter { it.isActive && it.hasWebsites }
-                isTurnedOn = activeGroups.isNotEmpty()
+                isTurnedOn = loadedGroups.isNotEmpty()
 
-                groupPatternMap = activeGroups.associate { group ->
+                groupPatternMap = loadedGroups.associate { group ->
                     group.id to WebsiteLists.compile(service, group)
                 }
 

@@ -6,7 +6,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 /*
- * A secret password that skips the change delay, for a waiting change or a waiting time pass. It
+ * A secret password that skips the change delay, for a waiting change or a waiting break. It
  * can be someone else's secret, such as a friend's. It never opens the Commitment Lock: "After I
  * unlock" still holds.
  */
@@ -41,15 +41,15 @@ fun Settings.withoutPassword(): Settings {
 }
 
 /**
- * Ends the wait of the change named [key], or of the time pass with that id, if [password] is
+ * Ends the wait of the change named [key], or of the break with that id, if [password] is
  * right. Null when refused.
  */
 fun Settings.skipWait(key: String, password: String, nowMs: Long, isLocked: Boolean): Settings? {
     val config = settingsChangeDelayConfig2
     if (key == PASSWORD_KEY || config.isHeldByLock(isLocked)) return null
     val isChange = config.pendingChanges.any { it.field == key }
-    val isPass = appPasses.any { it.id == key && it.isWaiting(nowMs) }
-    if (!isChange && !isPass) return null
+    val isBreak = appBreaks.any { it.id == key && it.isWaiting(nowMs) }
+    if (!isChange && !isBreak) return null
     if (config.passwordHash.isEmpty() || !DelayPassword.matches(password, config.passwordHash)) return null
     return copy(
         settingsChangeDelayConfig2 = config.copy(
@@ -57,7 +57,7 @@ fun Settings.skipWait(key: String, password: String, nowMs: Long, isLocked: Bool
                 if (it.field == key) it.copy(appliesAtMs = nowMs) else it
             }
         ),
-        appPasses = appPasses.map { if (it.id == key) it.copy(readyAtMs = nowMs) else it }
+        appBreaks = appBreaks.map { if (it.id == key) it.copy(readyAtMs = nowMs) else it }
     )
 }
 

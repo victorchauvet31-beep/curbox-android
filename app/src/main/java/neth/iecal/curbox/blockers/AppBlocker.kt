@@ -28,7 +28,7 @@ import neth.iecal.curbox.R
 import neth.iecal.curbox.data.db.BlockEventEntity
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppGroupConfig
-import neth.iecal.curbox.data.models.AppPass
+import neth.iecal.curbox.data.models.GroupBreak
 import neth.iecal.curbox.data.models.AppUsageConfig
 import neth.iecal.curbox.data.models.WaitClock
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
@@ -109,11 +109,11 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
     @Volatile
     private var ghostApps: Set<String> = emptySet()
     @Volatile
-    private var appPasses: List<AppPass> = emptyList()
+    private var appBreaks: List<GroupBreak> = emptyList()
     @Volatile
     private var waitClock = WaitClock()
-    // The pass that let the app in use open, so its end is noticed even without a new app switch.
-    private var passInUse: AppPass? = null
+    // The break that let the app in use open, so its end is noticed even without a new app switch.
+    private var breakInUse: GroupBreak? = null
     // Holds the warning config last shown per group, used for the cooldown intent's default duration.
     private val appBlockerWarningScrnConfgs = ConcurrentHashMap<String, AppBlockerWarningScreenConfig>()
 
@@ -165,8 +165,10 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         }
         forgetWarningIfUserLeft(packageName)
 
-        val passEnded = passInUse?.let { packageName in it.packages && runningPass(packageName) == null } == true
-        if ((lastPackage == packageName && !passEnded) || ignoredApps.contains(packageName)) {
+        val breakEnded = breakInUse?.let { used ->
+            used.covers(used.groupId, packageName) && runningBreak(used.groupId, packageName) == null
+        } == true || breakInUse?.let { packageName in it.packages && runningBreak(it.groupId, packageName) == null } == true
+        if ((lastPackage == packageName && !breakEnded) || ignoredApps.contains(packageName)) {
             return
         }
         // A ghost app's blip does not end the app in use, unless the ghost is blocked itself.
@@ -177,16 +179,24 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
 
         val now = System.currentTimeMillis()
         usageDeadline = null
-        passInUse = null
+        breakInUse = null
 
-        val pass = if (blockedAppsList[packageName] != null) runningPass(packageName) else null
-        if (pass != null) {
-            showPassTimer(packageName, pass, now)
-            lastPackage = packageName
-            return
+        val allEntries = blockedAppsList[packageName]
+        val running = allEntries?.firstNotNullOfOrNull { runningBreak(it.groupId, packageName) }
+        if (running != null) {
+            breakInUse = running
+            val endAt = now + running.remainingMs(waitClock.now().timeMs, now)
+            setUpForcedRefreshChecker("break:$packageName", endAt)
+            // Another group may still block the app, and then the usual checks go on below.
+            if (allEntries.all { runningBreak(it.groupId, packageName) != null }) {
+                showBreakTimer(packageName, running, now)
+                lastPackage = packageName
+                return
+            }
         }
 
         val groupEntries = blockedAppsList[packageName]
+            ?.filter { runningBreak(it.groupId, packageName) == null }
             ?.takeUnless { AntiUninstallBridge.isCommitmentLock(service, packageName) }
         groupEntries?.let { entries ->
             for (entry in entries) {
@@ -279,22 +289,20 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         lastPackage = packageName
     }
 
-    private fun runningPass(packageName: String): AppPass? {
+    private fun runningBreak(groupId: String, packageName: String): GroupBreak? {
         val clockMs = waitClock.now().timeMs
         val wallMs = System.currentTimeMillis()
-        return appPasses.firstOrNull { packageName in it.packages && it.isRunning(clockMs, wallMs) }
+        return appBreaks.firstOrNull { it.covers(groupId, packageName) && it.isRunning(clockMs, wallMs) }
     }
 
-    private fun showPassTimer(packageName: String, pass: AppPass, now: Long) {
-        val remaining = pass.remainingMs(waitClock.now().timeMs, now)
-        passInUse = pass
+    private fun showBreakTimer(packageName: String, running: GroupBreak, now: Long) {
+        val remaining = running.remainingMs(waitClock.now().timeMs, now)
         usageDeadline = UsageDeadline(packageName, now + remaining)
         notificationManager.startTimer(
             totalMillis = remaining,
-            timerId = "app_pass:${pass.id}",
-            title = service.getString(R.string.pass_notification_title)
+            timerId = "app_break:${running.id}",
+            title = service.getString(R.string.break_notification_title)
         )
-        setUpForcedRefreshChecker("pass:$packageName", now + remaining)
     }
 
     /** The home screen also shows briefly before the warning appears, which is not leaving it. */
@@ -392,7 +400,7 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                     }
                 }
 
-                appPasses = settings.appPasses
+                appBreaks = settings.appBreaks
                 waitClock = settings.waitClock
                 ghostApps = GhostAppDetector.ignorableGhostApps(service, settings.ghostAppsConfig)
                 onEachOpenGroupIds = groups
@@ -537,10 +545,9 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
      * Shows the warning screen and returns true when one of the app's groups still blocks it.
      */
     fun onSuspendedAppOpened(packageName: String): Boolean {
-        if (runningPass(packageName) != null) return false
         val now = System.currentTimeMillis()
         val entry = blockedAppsList[packageName]?.firstOrNull { entry ->
-            runBlocking { isEntryBlocked(entry, now) }
+            runningBreak(entry.groupId, packageName) == null && runBlocking { isEntryBlocked(entry, now) }
         } ?: return false
         lastPackage = ""
         showGroupWarning(packageName, entry, now)
@@ -569,13 +576,14 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                             val schedule = entry.config.schedule
                             val change = schedule.activeWindow(now)?.endMs ?: schedule.nextChangeAfter(now)
                             if (change != null && change > now) nextCheck = minOf(nextCheck, change)
-                            if (isEntryBlocked(entry, now)) packages += entry.groupPackages
+                            if (isEntryBlocked(entry, now)) {
+                                packages += entry.groupPackages.filter { runningBreak(entry.groupId, it) == null }
+                            }
                         }
                         val clockMs = waitClock.now().timeMs
-                        for (pass in appPasses) {
-                            if (!pass.isRunning(clockMs, now)) continue
-                            packages -= pass.packages.toSet()
-                            val endAt = now + pass.remainingMs(clockMs, now)
+                        for (running in appBreaks) {
+                            if (!running.isRunning(clockMs, now)) continue
+                            val endAt = now + running.remainingMs(clockMs, now)
                             if (endAt > now) nextCheck = minOf(nextCheck, endAt)
                         }
                     }
@@ -676,7 +684,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         val restricting = runBlocking {
             blockedAppsList[packageName].orEmpty()
                 .distinctBy { it.groupId }
-                .filter { it.groupId != blockedEntry.groupId && isEntryRestricting(it, now) }
+                .filter { it.groupId != blockedEntry.groupId && runningBreak(it.groupId, packageName) == null }
+                .filter { isEntryRestricting(it, now) }
         }
         val (unlocked, blocked) = restricting.partition { isGroupInCooldown(it.groupId, now) }
         val leader = AppGroupOverlap.leader((blocked + blockedEntry).map { it.toOverlapGroup(now) })

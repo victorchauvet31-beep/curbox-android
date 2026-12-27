@@ -27,6 +27,7 @@ import neth.iecal.curbox.ui.activity.SelectAppsActivity
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
 import neth.iecal.curbox.utils.scheduleConflictsWith
 import neth.iecal.curbox.ui.openScreenOver
+import neth.iecal.curbox.utils.TemporaryDisableDialog
 import java.util.UUID
 
 class CreateAppGroupFragment : Fragment() {
@@ -215,21 +216,52 @@ class CreateAppGroupFragment : Fragment() {
             return
         }
 
+        val removed = targetExistingGroup
+            ?.takeIf { isEditingRecord && it.isActive }
+            ?.selectedPackages.orEmpty() - newGroup.selectedPackages.toSet()
+        if (removed.isEmpty()) {
+            persistGroup(newGroup, targetExistingGroup.takeIf { isEditingRecord }, emptyList(), 0)
+            return
+        }
+        TemporaryDisableDialog.show(this, getString(R.string.break_remove_title)) { minutes ->
+            if (_binding == null) return@show
+            if (minutes == TemporaryDisableDialog.UNTIL_MANUALLY_ENABLED) {
+                persistGroup(newGroup, targetExistingGroup, emptyList(), 0)
+            } else {
+                // The apps stay in the group, which is only paused for them for a while.
+                val kept = newGroup.copy(selectedPackages = newGroup.selectedPackages + removed)
+                persistGroup(kept, targetExistingGroup, removed, minutes.toInt())
+            }
+        }
+    }
+
+    private fun persistGroup(
+        newGroup: AppGroup,
+        targetExistingGroup: AppGroup?,
+        breakPackages: List<String>,
+        breakMinutes: Int
+    ) {
         binding.fabSaveGroup.isEnabled = false
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                if (isEditingRecord && targetExistingGroup != null) {
+                if (targetExistingGroup != null) {
                     viewModel.updateGroupById(newGroup)
                 } else {
                     viewModel.addGroupAndWait(newGroup)
                     if (arguments == null) {
                         arguments = Bundle()
                     }
-                    arguments?.putString("group_id", newGroupId)
+                    arguments?.putString("group_id", newGroup.id)
                 }
 
                 // A change that has to wait is announced by the settings change delay.
-                if (!viewModel.hasWaitingChange(newGroupId)) {
+                if (breakPackages.isNotEmpty() &&
+                    !viewModel.requestBreak(newGroup.id, breakPackages, breakMinutes)
+                ) {
+                    Toast.makeText(requireContext(), R.string.break_already, Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                if (!viewModel.hasWaitingChange(newGroup.id)) {
                     Toast.makeText(requireContext(), getString(R.string.group_saved_successfully), Toast.LENGTH_SHORT).show()
                 }
                 requireActivity().finish()

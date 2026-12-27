@@ -23,8 +23,7 @@ import neth.iecal.curbox.data.models.AppGroup
 import neth.iecal.curbox.data.models.AppTimeConfig
 import neth.iecal.curbox.data.models.AppUsageConfig
 import neth.iecal.curbox.data.models.WebsiteListRef
-import neth.iecal.curbox.data.models.holdsWeakerChanges
-import neth.iecal.curbox.utils.AntiUninstallBridge
+import neth.iecal.curbox.utils.LiveAndRequested
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.GroupUsage
 import neth.iecal.curbox.utils.ListedGroup
@@ -81,23 +80,30 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     /** The groups as they work right now. For showing. */
     private val _listedGroups = MutableStateFlow<List<ListedGroup<AppGroup>>>(emptyList())
     val listedGroups: StateFlow<List<ListedGroup<AppGroup>>> = _listedGroups
-    private val _temporaryDisableAvailable = MutableStateFlow(true)
-    val temporaryDisableAvailable: StateFlow<Boolean> = _temporaryDisableAvailable
-    /** The settings as enforced now, for the time passes card. */
-    val liveSettings = dataStoreManager.settings
+    /** The settings as enforced now, for the breaks of each group. */
+    private val _liveState = MutableStateFlow<LiveAndRequested?>(null)
+    val liveState: StateFlow<LiveAndRequested?> = _liveState
 
-    suspend fun requestPass(packages: List<String>, durationMinutes: Int): Boolean =
-        dataStoreManager.requestAppPass(packages, durationMinutes)
+    suspend fun requestBreak(groupId: String, packages: List<String>, durationMinutes: Int): Boolean =
+        dataStoreManager.requestGroupBreak(groupId, packages, durationMinutes).also {
+            if (it) requestAppBlockerRefresh()
+        }
 
-    suspend fun skipPassWait(id: String, password: String): Boolean =
+    suspend fun skipBreakWait(id: String, password: String): Boolean =
         dataStoreManager.skipWaitWithPassword(id, password)
 
-    fun startPass(id: String) {
-        viewModelScope.launch { dataStoreManager.startAppPass(id) }
+    fun startBreak(id: String) {
+        viewModelScope.launch {
+            dataStoreManager.startGroupBreak(id)
+            requestAppBlockerRefresh()
+        }
     }
 
-    fun cancelPass(id: String) {
-        viewModelScope.launch { dataStoreManager.cancelAppPass(id) }
+    fun cancelBreak(id: String) {
+        viewModelScope.launch {
+            dataStoreManager.cancelGroupBreak(id)
+            requestAppBlockerRefresh()
+        }
     }
 
     init {
@@ -105,13 +111,7 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
             dataStoreManager.liveAndRequested.collectLatest { settings ->
                 _groups.value = settings.requested.blockedAppGroups
                 _listedGroups.value = settings.appGroups()
-            }
-        }
-        viewModelScope.launch {
-            // This escape hatch must not become usable while enabling it is still pending.
-            dataStoreManager.settings.collectLatest { settings ->
-                _temporaryDisableAvailable.value =
-                    !settings.holdsWeakerChanges(AntiUninstallBridge.isLocked(getApplication()))
+                _liveState.value = settings
             }
         }
     }
@@ -192,12 +192,4 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     suspend fun hasWaitingChange(groupId: String): Boolean =
         dataStoreManager.liveAndRequested.first().appGroups()
             .any { it.group.id == groupId && it.waiting != null }
-
-    fun temporarilyDisableGroup(groupId: String, durationMinutes: Long) {
-        viewModelScope.launch {
-            if (dataStoreManager.temporarilyDisableAppGroup(groupId, durationMinutes)) {
-                requestAppBlockerRefresh()
-            }
-        }
-    }
 }
