@@ -1,6 +1,7 @@
 package neth.iecal.curbox.utils
 
 import neth.iecal.curbox.data.models.AppGroup
+import neth.iecal.curbox.data.models.AppGroupConfig
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,7 +9,7 @@ import org.junit.Test
 class GroupWebsiteRulesTest {
     private fun group(allowsOnly: Boolean, vararg websites: String) = AppGroup(
         id = "g", name = "Group", selectedPackages = emptyList(),
-        selectedKeywords = websites.toList(), allowsOnlyWebsites = allowsOnly, isActive = true
+        selectedKeywords = websites.toList(), allowsOnlyWebsites = allowsOnly, isActive = true, config = AppGroupConfig()
     )
 
     private fun isStricter(old: AppGroup, new: AppGroup) =
