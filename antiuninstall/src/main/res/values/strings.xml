@@ -256,4 +256,6 @@
     <string name="apk_cancel">Block APK files again</string>
     <string name="apk_waiting">APK files can be installed in %1$s</string>
     <string name="apk_open">APK files can be installed for %1$s more</string>
+    <string name="images_switch">Block images in Bare Browser</string>
+    <string name="images_switch_help">Adds an extension that blocks images and videos, except on Wikipedia. It can\'t be turned off in the browser, and private tabs are closed off. While locked, this switch can\'t be turned off.</string>
 </resources>

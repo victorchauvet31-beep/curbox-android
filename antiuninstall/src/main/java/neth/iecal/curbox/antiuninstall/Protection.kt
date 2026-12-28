@@ -110,6 +110,7 @@ object Protection {
         // app's WRITE_SECURE_SETTINGS grant. Turning off debugging closes every adb route at once.
         setRestriction(dpm, admin, UserManager.DISALLOW_DEBUGGING_FEATURES, locked && Lock.blocksAdb(context))
         applyApkRestriction(context)
+        ImageBlocker.apply(context)
         if (PrivateDns.isSupported()) {
             // Unlocking only lets the DNS be changed again. It stays on the host the user picked.
             val lockDns = locked && Lock.dnsHost(context) != null
@@ -221,6 +222,7 @@ object Protection {
         if (!isDeviceOwner(context)) return true
         if (Lock.isLocked(context)) return false
         ProtectedApps.clear(context)
+        ImageBlocker.setOn(context, false)
         apply(context)
         GuardService.stop(context)
         CurboxBridge.revoke(context)

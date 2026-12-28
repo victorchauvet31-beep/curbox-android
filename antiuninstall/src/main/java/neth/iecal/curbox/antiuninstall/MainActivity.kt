@@ -106,6 +106,10 @@ class MainActivity : AppCompatActivity() {
             if (Lock.apkState(this) == null) Lock.requestApkInstalls(this) else Lock.cancelApkInstalls(this)
             refresh()
         }
+        binding.imagesSwitch.setOnClickListener {
+            ImageBlocker.setOn(this, binding.imagesSwitch.isChecked)
+            refresh()
+        }
         binding.lockButton.setOnClickListener { onLockClicked() }
         binding.removeButton.setOnClickListener { confirmRemove() }
         binding.transferButton.setOnClickListener { chooseTransferTarget() }
@@ -170,6 +174,9 @@ class MainActivity : AppCompatActivity() {
         binding.lockSection.isVisible = showLock
         if (!showLock) return
 
+        val blocksImages = ImageBlocker.isOn(this)
+        binding.imagesSwitch.isChecked = blocksImages
+        binding.imagesSwitch.isEnabled = !locked || !blocksImages
         binding.lockedGroup.isVisible = locked
         binding.unlockedGroup.isVisible = !locked
         if (!locked) {

@@ -159,6 +159,22 @@
                 android:textAppearance="?attr/textAppearanceBodyLarge" />
 
             <!-- While locked -->
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/imagesSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/images_switch"
+                android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="@string/images_switch_help"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+
             <LinearLayout
                 android:id="@+id/lockedGroup"
                 android:layout_width="match_parent"
