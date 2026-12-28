@@ -55,7 +55,6 @@ data class GroupBreak(
     }
 
     companion object {
-        const val MAX_IMMEDIATE_MINUTES = 120
         /** Stands in [packages] for the websites of a group. */
         const val WEBSITES = "web:"
         const val MIN_MINUTES = 1
@@ -63,12 +62,10 @@ data class GroupBreak(
     }
 }
 
-/** What a break waits for before it can be started. */
+/** What a break was asked for. */
 enum class BreakWait {
-    /** The unlock delay of the group. */
-    GROUP_DELAY,
-    /** The shorter wait of a group whose proof was just shown. */
-    SKIPPED,
+    /** Unlocking, which waits for the unlock delay of the groups. */
+    UNLOCK,
     /** Turning a group off waits for the change delay, or the group's own when that is longer. */
     TURN_OFF
 }
@@ -87,46 +84,33 @@ fun Settings.withBreaks(
     clockMs: Long,
     wallMs: Long,
     isLocked: Boolean,
-    wait: BreakWait = BreakWait.GROUP_DELAY
+    wait: BreakWait = BreakWait.UNLOCK
 ): Settings? {
     if (targets.isEmpty()) return null
     val current = appBreaks.filterNot { it.isOver(clockMs, wallMs) }
-    val config = settingsChangeDelayConfig2
-    val changeDelay = if (config.isEnabled) config.delayMinutes.coerceAtLeast(0) else 0
     var waitMinutes = 0
     for ((groupId, packages) in targets) {
         val group = blockedAppGroups.find { it.id == groupId } ?: return null
-        if (wait != BreakWait.TURN_OFF && !group.canBeUnlocked) return null
+        if (wait == BreakWait.UNLOCK && !group.canBeUnlocked) return null
         val isTaken = current.any { other ->
             other.groupId == groupId &&
                 (other.isWholeGroup || packages.isEmpty() || other.packages.any(packages::contains))
         }
         if (isTaken) return null
-        val minutes = when (wait) {
-            BreakWait.GROUP_DELAY -> group.delayMinutes
-            BreakWait.SKIPPED -> when {
-                group.delayMinutes <= 0 -> 0
-                group.warningScreenConfig.canSkipDelay -> group.skipDelayMinutes
-                else -> return null
-            }
-            BreakWait.TURN_OFF -> maxOf(changeDelay, group.delayMinutes)
-        }
-        waitMinutes = maxOf(waitMinutes, minutes)
+        val delay = group.unlockDelayMinutes(changeDelayMinutes)
+        waitMinutes = maxOf(
+            waitMinutes,
+            if (wait == BreakWait.TURN_OFF) maxOf(changeDelayMinutes, delay) else delay
+        )
     }
-    val startsNow = waitMinutes <= 0 && !config.isHeldByLock(isLocked)
-    // Without any wait, opening something does not get around the change delay for long.
-    val longest = if (wait != BreakWait.TURN_OFF && startsNow && holdsWeakerChanges(isLocked)) {
-        GroupBreak.MAX_IMMEDIATE_MINUTES
-    } else {
-        GroupBreak.MAX_MINUTES
-    }
+    val startsNow = waitMinutes <= 0 && !settingsChangeDelayConfig2.isHeldByLock(isLocked)
     val added = targets.map { (groupId, packages) ->
         val groupBreak = GroupBreak(
             id = "$batchId:$groupId",
             groupId = groupId,
             packages = packages,
-            durationMinutes = durationMinutes.coerceIn(GroupBreak.MIN_MINUTES, longest),
-            readyAtMs = clockMs + waitMinutes.coerceAtLeast(0) * 60_000L,
+            durationMinutes = durationMinutes.coerceIn(GroupBreak.MIN_MINUTES, GroupBreak.MAX_MINUTES),
+            readyAtMs = clockMs + waitMinutes * 60_000L,
             batchId = batchId
         )
         if (startsNow) groupBreak.start(clockMs, wallMs) else groupBreak
@@ -143,8 +127,9 @@ fun Settings.startingBreaks(batch: String, clockMs: Long, wallMs: Long, isLocked
 
 /**
  * Which apps to open in which groups to unlock [packageName]. Priority groups are left out
- * when other groups hold the app too. Null when it can't be asked for: a group never unlocks, or
- * a priority group is blocking it now ([isBlocking]) and has to be opened by itself.
+ * when other groups hold the app too. A group with a task is opened along with one that only has
+ * a delay. Null when the app can't be unlocked by itself: a group never unlocks, a priority group
+ * is blocking it now ([isBlocking]), or every group asks for a task.
  */
 fun appUnlockTargets(
     groups: List<AppGroup>,
@@ -162,7 +147,8 @@ fun appUnlockTargets(
         priority.any(isBlocking) -> return null
         else -> normal
     }
-    return opened.takeIf { it.isNotEmpty() }?.associate { it.id to listOf(packageName) }
+    return opened.takeIf { groupsToOpen -> groupsToOpen.any { !it.warningScreenConfig.hasUnlockTask } }
+        ?.associate { it.id to listOf(packageName) }
 }
 
 /** Drops breaks that ended or whose group is gone. */

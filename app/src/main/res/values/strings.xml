@@ -1143,15 +1143,9 @@
     <string name="unlock_sheet_title">Unlock for a while</string>
     <string name="unlock_sheet_body">Pick an app or website to use it for a little while. You will see the same checks as when you open it.</string>
     <string name="unlock_sheet_empty">You have no groups turned on.</string>
-    <string name="unlock_sheet_nothing_blocked">Nothing is blocked right now.</string>
     <string name="unlock_section_apps">Apps</string>
     <string name="unlock_section_websites">Websites</string>
     <!-- %1$s names the groups that block it right now, such as "Social and Bedtime". -->
-    <string name="unlock_status_blocked">Blocked by %1$s</string>
-    <string name="unlock_status_never">Blocked by %1$s. It can\'t be unlocked.</string>
-    <string name="unlock_status_on_each_open">Blocked by %1$s. Open the app to unlock it.</string>
-    <string name="unlock_status_on_each_visit">Blocked by %1$s. Go to the website to unlock it.</string>
-    <string name="unlock_two_names">%1$s and %2$s</string>
     <string name="unlock_and_more">%1$s and %2$d more</string>
 
     <!-- Sync account -->
@@ -2306,31 +2300,24 @@
     <string name="break_running">Open for %1$s more.</string>
     <string name="break_stop">Stop</string>
     <string name="unlock_method_title">Unlocking</string>
-    <string name="unlock_method_now">Right away with the warning screen checks, or after the delay</string>
-    <string name="unlock_method_delay">Only after the delay</string>
-    <string name="unlock_method_never">Never</string>
     <string name="group_priority">Priority group</string>
     <string name="group_priority_desc">Unlocking an app through another group does not open it here.</string>
-    <string name="unlock_never_temporary">This group can\'t be unlocked for a while.</string>
     <string name="unlock_section_groups">Groups</string>
-    <string name="unlock_group_whole">The whole group</string>
-    <string name="unlock_group_after_delay">The whole group, only after the delay</string>
-    <string name="unlock_status_free">Not blocked right now</string>
-    <string name="unlock_now_option">Now, with the checks</string>
-    <string name="unlock_later_option">Later, after the delay</string>
     <string name="unlock_duration_title">How long should it be open?</string>
-    <string name="unlock_needs_delay">Turn on the change delay to unlock this group.</string>
-    <string name="unlock_status_after_delay">Only after the delay</string>
-    <string name="group_delay">Delay before unlocking</string>
     <string name="group_delay_length">Delay</string>
-    <string name="group_delay_desc">Making it shorter waits this long too.</string>
-    <string name="group_skip_delay_length">Delay with NFC, QR code or goal</string>
-    <string name="group_skip_delay_desc">Choose the tag, code or goal under Warning screen. 0 means no wait.</string>
     <string name="break_websites_of">Websites of %1$s</string>
     <string name="break_websites_back">Websites open for %1$s more</string>
-    <string name="unlock_wait_option">Wait %1$s</string>
-    <string name="unlock_skip_option">Use NFC, QR code or goal</string>
-    <string name="unlock_skip_option_wait">Use NFC, QR code or goal, then wait %1$s</string>
     <string name="unlock_row_delay">Wait %1$s</string>
     <string name="unlock_row_now">Right away</string>
+    <string name="group_delay">Custom delay</string>
+    <string name="group_delay_desc">How long you wait after asking to unlock. 0 means no wait. If this is off, the change delay is used.</string>
+    <string name="unlock_task_title">Task to finish before unlocking</string>
+    <string name="unlock_task_none">None</string>
+    <string name="unlock_task_nfc">NFC tag</string>
+    <string name="unlock_task_qr">QR code</string>
+    <string name="unlock_task_goal">Goal in another app</string>
+    <string name="unlock_row_task">Task needed. %1$s</string>
+    <string name="unlock_row_group_only">Unlock the whole group with its task</string>
+    <string name="unlock_row_never">%1$s never unlocks it</string>
+    <string name="unlock_row_priority">Blocked by %1$s</string>
 </resources>

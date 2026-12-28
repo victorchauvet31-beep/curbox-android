@@ -180,26 +180,51 @@
                         android:layout_height="wrap_content"
                         android:inputType="number"
                         android:maxLength="4"
-                        android:text="60" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="@string/group_skip_delay_length"
-                    app:helperText="@string/group_skip_delay_desc"
-                    app:suffixText="@string/unit_minutes">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/input_skip_delay_minutes"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="number"
-                        android:maxLength="4"
                         android:text="0" />
                 </com.google.android.material.textfield.TextInputLayout>
+
             </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/unlock_task_title" />
+
+            <RadioGroup
+                android:id="@+id/unlock_task"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <com.google.android.material.radiobutton.MaterialRadioButton
+                    android:id="@+id/task_none"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/unlock_task_none" />
+
+                <com.google.android.material.radiobutton.MaterialRadioButton
+                    android:id="@+id/task_nfc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/unlock_task_nfc" />
+
+                <com.google.android.material.radiobutton.MaterialRadioButton
+                    android:id="@+id/task_qr"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/unlock_task_qr" />
+
+                <com.google.android.material.radiobutton.MaterialRadioButton
+                    android:id="@+id/task_goal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/unlock_task_goal" />
+
+            </RadioGroup>
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switch_priority"

@@ -15,6 +15,8 @@ import com.google.gson.Gson
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.WarningConfigFragment
+import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.WarningUnlockSelectionMapper
 import neth.iecal.curbox.CrashLogger
 import kotlinx.coroutines.flow.collectLatest
 import neth.iecal.curbox.Constants
@@ -121,12 +123,12 @@ class CreateAppGroupFragment : Fragment() {
                             viewModel.currentUsageConfig = config.usage
                         }
                         viewModel.warningScrnConfig = group.warningScreenConfig
-                        binding.switchDelay.isChecked = group.delayMinutes > 0
-                        binding.containerDelay.isVisible = group.delayMinutes > 0
-                        if (group.delayMinutes > 0) {
+                        binding.switchDelay.isChecked = group.hasCustomDelay
+                        binding.containerDelay.isVisible = group.hasCustomDelay
+                        if (group.hasCustomDelay) {
                             binding.inputDelayMinutes.setText(group.delayMinutes.toString())
                         }
-                        binding.inputSkipDelayMinutes.setText(group.skipDelayMinutes.toString())
+                        showUnlockTask()
                         binding.switchPriority.isChecked = group.isPriority
                     }
                 }
@@ -139,6 +141,36 @@ class CreateAppGroupFragment : Fragment() {
 
         binding.btnConfigureSchedule.setOnClickListener { openScheduleEditor() }
         binding.btnConfigureUsage.setOnClickListener { openUsageEditor() }
+        showUnlockTask()
+        binding.taskNone.setOnClickListener {
+            viewModel.warningScrnConfig = viewModel.warningScrnConfig.copy(
+                isQrUnlockRequirementEnabled = false,
+                qrKeys = emptyMap(),
+                isNfcUnlockRequirementEnabled = false,
+                nfcKeys = emptyMap(),
+                externalUnlockCondition = null
+            )
+        }
+        listOf(
+            binding.taskNfc to WarningUnlockSelectionMapper.NFC_INDEX,
+            binding.taskQr to WarningUnlockSelectionMapper.QR_INDEX,
+            binding.taskGoal to WarningUnlockSelectionMapper.EXTERNAL_INDEX
+        ).forEach { (button, task) ->
+            button.setOnClickListener {
+                // Only chosen once its tag, code or goal is saved on the warning screen setup.
+                showUnlockTask()
+                parentFragmentManager.openScreenOver(
+                    this,
+                    WarningConfigFragment.newInstance(
+                        viewModel.warningScrnConfig,
+                        "result_warning_config",
+                        supportsOnEachOpen = true,
+                        task = task
+                    )
+                )
+            }
+        }
+
         binding.configureWarningScreen.setOnClickListener {
             val configFragment = neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.WarningConfigFragment.newInstance(
                 viewModel.warningScrnConfig, 
@@ -154,6 +186,7 @@ class CreateAppGroupFragment : Fragment() {
             if (configStr != null) {
                 viewModel.warningScrnConfig =
                     Gson().fromJson(configStr, AppBlockerWarningScreenConfig::class.java)
+                showUnlockTask()
             }
         }
         binding.fabSaveGroup.setOnClickListener {
@@ -203,12 +236,12 @@ class CreateAppGroupFragment : Fragment() {
             temporarilyDisabledUntilMs = targetExistingGroup?.temporarilyDisabledUntilMs ?: 0L,
             warningScreenConfig = viewModel.warningScrnConfig,
             autoAddNewApps = autoAddNewApps,
+            hasCustomDelay = binding.switchDelay.isChecked,
             delayMinutes = if (binding.switchDelay.isChecked) {
-                minutesOf(binding.inputDelayMinutes.text).coerceAtLeast(1)
+                minutesOf(binding.inputDelayMinutes.text)
             } else {
                 0
             },
-            skipDelayMinutes = minutesOf(binding.inputSkipDelayMinutes.text),
             isPriority = binding.switchPriority.isChecked,
             autoAddCheckedUntilMs =
                 if (autoAddNewApps && targetExistingGroup?.autoAddNewApps == true) targetExistingGroup.autoAddCheckedUntilMs
@@ -355,6 +388,18 @@ class CreateAppGroupFragment : Fragment() {
             }
             requireActivity().finish()
         }
+    }
+
+    private fun showUnlockTask() {
+        val config = viewModel.warningScrnConfig
+        binding.unlockTask.check(
+            when {
+                config.isNfcUnlockRequirementEnabled -> R.id.task_nfc
+                config.isQrUnlockRequirementEnabled -> R.id.task_qr
+                config.externalUnlockCondition != null -> R.id.task_goal
+                else -> R.id.task_none
+            }
+        )
     }
 
     private fun minutesOf(text: CharSequence?): Int = (text?.toString()?.toLongOrNull() ?: 0L)

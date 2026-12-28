@@ -14,7 +14,7 @@ class GroupBreakTest {
     private val readyWall = wall + 120 * minute
 
     private val group = AppGroup(
-        id = "g", selectedPackages = listOf("video.app"), isActive = true, delayMinutes = 120
+        id = "g", selectedPackages = listOf("video.app"), isActive = true
     )
     private val delayed = Settings(
         blockedAppGroups = listOf(group),
@@ -36,7 +36,7 @@ class GroupBreakTest {
 
     @Test
     fun startsAtOnceWithoutADelay() {
-        val settings = Settings(blockedAppGroups = listOf(group.copy(delayMinutes = 0))).ask()!!
+        val settings = Settings(blockedAppGroups = listOf(group.copy(hasCustomDelay = true, delayMinutes = 0))).ask()!!
         assertTrue(settings.appBreaks.single().isRunning(clock, wall))
     }
 
@@ -103,16 +103,20 @@ class GroupBreakTest {
     }
 
     @Test
-    fun aGroupProofSkipsItsDelay() {
+    fun aCustomDelayTakesThePlaceOfTheChangeDelay() {
+        fun readyAt(minutes: Int) = delayed
+            .copy(blockedAppGroups = listOf(group.copy(hasCustomDelay = true, delayMinutes = minutes)))
+            .ask()!!.appBreaks.single().readyAtMs
+        assertEquals(clock + 5 * minute, readyAt(5))
+        assertTrue(readyAt(0) <= clock)
+        assertEquals(readyClock, waiting.readyAtMs)
+    }
+
+    @Test
+    fun anAppInOnlyTaskGroupsIsNotUnlockedByItself() {
         val tag = AppBlockerWarningScreenConfig(isNfcUnlockRequirementEnabled = true)
-        val tagged = delayed.copy(
-            blockedAppGroups = listOf(group.copy(delayMinutes = 120, skipDelayMinutes = 5, warningScreenConfig = tag))
-        )
-        val scanned = tagged.withBreaks(
-            "id", mapOf("g" to emptyList()), 60, clock, wall, false, BreakWait.SKIPPED
-        )!!
-        assertEquals(clock + 5 * 60_000L, scanned.appBreaks.single().readyAtMs)
-        val asked = tagged.withBreaks("id", mapOf("g" to emptyList()), 60, clock, wall, false)!!
-        assertEquals(clock + 120 * 60_000L, asked.appBreaks.single().readyAtMs)
+        val tagged = group.copy(id = "tag", warningScreenConfig = tag)
+        assertNull(appUnlockTargets(listOf(tagged), "video.app") { true })
+        assertEquals(setOf("g", "tag"), appUnlockTargets(listOf(group, tagged), "video.app") { true }!!.keys)
     }
 }

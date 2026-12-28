@@ -2,7 +2,9 @@ package neth.iecal.curbox.utils
 
 import com.google.gson.Gson
 import neth.iecal.curbox.data.models.canBeUnlocked
-import neth.iecal.curbox.data.models.canSkipDelay
+import neth.iecal.curbox.data.models.changeDelayMinutes
+import neth.iecal.curbox.data.models.hasUnlockTask
+import neth.iecal.curbox.data.models.unlockDelayMinutes
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppBlockingType
 import neth.iecal.curbox.data.models.AppGroup
@@ -54,7 +56,7 @@ object RestrictionComparator {
         return try {
             when (field) {
                 GatedSettingsField.APP_GROUPS ->
-                    appGroups(current.blockedAppGroups, proposed.blockedAppGroups)
+                    appGroups(current.blockedAppGroups, proposed.blockedAppGroups, current.changeDelayMinutes)
                 GatedSettingsField.AUTO_DND_GROUPS ->
                     autoDndGroups(current.autoDndGroups, proposed.autoDndGroups)
                 GatedSettingsField.REEL_BLOCKER ->
@@ -108,8 +110,8 @@ object RestrictionComparator {
         val merged = when (field) {
             GatedSettingsField.APP_GROUPS -> current.copy(
                 blockedAppGroups = mergeStricter(
-                    current.blockedAppGroups, proposed.blockedAppGroups, AppGroup::id, ::appGroups
-                )
+                    current.blockedAppGroups, proposed.blockedAppGroups, AppGroup::id
+                ) { old, new -> appGroups(old, new, current.changeDelayMinutes) }
             )
             GatedSettingsField.AUTO_DND_GROUPS -> current.copy(
                 autoDndGroups = mergeStricter(
@@ -154,28 +156,14 @@ object RestrictionComparator {
         return timeOk && lockOk
     }
 
-    fun appGroups(old: List<AppGroup>, new: List<AppGroup>): Boolean {
+    fun appGroups(old: List<AppGroup>, new: List<AppGroup>, changeDelay: Int = 0): Boolean {
         return old.filter { it.isActive || it.temporarilyDisabledUntilMs > 0L }.all { o ->
             val n = new.find { it.id == o.id } ?: return@all false
-            appGroup(o, n)
+            appGroup(o, n, changeDelay)
         }
     }
 
-    /** With a delay, a new way to skip it, a new tag or a shorter wait makes the group weaker. */
-    private fun skippingSameOrHarder(o: AppGroup, n: AppGroup): Boolean {
-        val old = o.warningScreenConfig
-        val new = n.warningScreenConfig
-        if (!new.canSkipDelay || !n.canBeUnlocked) return true
-        return old.canSkipDelay && n.skipDelayMinutes >= o.skipDelayMinutes &&
-            (!new.isQrUnlockRequirementEnabled ||
-                old.isQrUnlockRequirementEnabled && old.qrKeys.keys.containsAll(new.qrKeys.keys)) &&
-            (!new.isNfcUnlockRequirementEnabled ||
-                old.isNfcUnlockRequirementEnabled && old.nfcKeys.keys.containsAll(new.nfcKeys.keys)) &&
-            (new.externalUnlockCondition == null ||
-                new.externalUnlockCondition == old.externalUnlockCondition)
-    }
-
-    private fun appGroup(o: AppGroup, n: AppGroup): Boolean {
+    private fun appGroup(o: AppGroup, n: AppGroup, changeDelay: Int): Boolean {
         if (!temporaryDisableSameOrShorter(o.isActive, o.temporarilyDisabledUntilMs,
                 n.isActive, n.temporarilyDisabledUntilMs)) return false
         if (!n.selectedPackages.containsAll(o.selectedPackages)) return false
@@ -183,8 +171,15 @@ object RestrictionComparator {
         // A list never changes once saved, so the same ID means the same websites.
         if (!n.websiteLists.map { it.id }.containsAll(o.websiteLists.map { it.id })) return false
         if (o.autoAddNewApps && !n.autoAddNewApps) return false
-        if (n.delayMinutes < o.delayMinutes) return false
-        if (o.delayMinutes > 0 && !skippingSameOrHarder(o, n)) return false
+        if (n.unlockDelayMinutes(changeDelay) < o.unlockDelayMinutes(changeDelay)) return false
+        // Another task in the place of one may well be easier to pass.
+        val oldTask = o.warningScreenConfig
+        val newTask = n.warningScreenConfig
+        if (oldTask.hasUnlockTask && n.canBeUnlocked &&
+            (!newTask.hasUnlockTask ||
+                oldTask.isNfcUnlockRequirementEnabled != newTask.isNfcUnlockRequirementEnabled ||
+                oldTask.isQrUnlockRequirementEnabled != newTask.isQrUnlockRequirementEnabled)
+        ) return false
         if (o.isPriority && !n.isPriority) return false
         if (!warningConfig(o.warningScreenConfig, n.warningScreenConfig)) return false
         val oldConfig = o.config ?: return false

@@ -162,6 +162,14 @@ internal class WarningConfigFormController(
         binding.switchVibrateBrightness.isChecked = config.vibrateAndIncBrightness
     }
 
+    /** Opens the form on a task that was just picked for the group. */
+    fun selectTask(task: Int) {
+        challengeChoices.select(WarningUnlockSelectionMapper.EFFORT_INDEX)
+        taskChoices.select(task)
+        timeChoices.select(WarningUnlockSelectionMapper.CHOOSE_TIME_INDEX)
+        refreshUnlockConfiguration(animate = false)
+    }
+
     fun setupListeners(onSave: () -> Unit) {
         setupNumericInput(
             binding.fixedTimeInput,

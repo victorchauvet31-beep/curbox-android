@@ -90,6 +90,7 @@ class WarningConfigFragment : Fragment() {
             arguments?.getBoolean(ARG_SUPPORTS_ON_EACH_OPEN) == true
 
         formController.bind(config, isNew, supportsOnEachOpen)
+        arguments?.getInt(ARG_TASK, -1)?.takeIf { it >= 0 }?.let(formController::selectTask)
         viewLifecycleOwner.lifecycleScope.launch {
             val groups = DataStoreManager(requireContext()).settings.first().manualFocusGroups
             formController.bindFocusGroups(groups)
@@ -143,6 +144,7 @@ class WarningConfigFragment : Fragment() {
         const val ARG_REQUEST_KEY = "arg_request_key"
         const val ARG_IS_NEW = "arg_is_new"
         const val ARG_SUPPORTS_ON_EACH_OPEN = "arg_supports_on_each_open"
+        private const val ARG_TASK = "arg_task"
         const val RESULT_KEY = "request_key_warning_config"
         const val RESULT_CONFIG = "result_config"
 
@@ -150,7 +152,8 @@ class WarningConfigFragment : Fragment() {
             config: AppBlockerWarningScreenConfig,
             requestKey: String = RESULT_KEY,
             isNew: Boolean = false,
-            supportsOnEachOpen: Boolean = false
+            supportsOnEachOpen: Boolean = false,
+            task: Int = -1
         ): WarningConfigFragment {
             return WarningConfigFragment().apply {
                 arguments = Bundle().apply {
@@ -158,6 +161,7 @@ class WarningConfigFragment : Fragment() {
                     putString(ARG_REQUEST_KEY, requestKey)
                     putBoolean(ARG_IS_NEW, isNew)
                     putBoolean(ARG_SUPPORTS_ON_EACH_OPEN, supportsOnEachOpen)
+                    putInt(ARG_TASK, task)
                 }
             }
         }

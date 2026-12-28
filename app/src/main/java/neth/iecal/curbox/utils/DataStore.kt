@@ -39,6 +39,9 @@ import neth.iecal.curbox.data.models.holdsWeakerChanges
 import neth.iecal.curbox.data.models.startingBreaks
 import neth.iecal.curbox.data.models.withBreaks
 import neth.iecal.curbox.data.models.BreakWait
+import neth.iecal.curbox.data.models.GroupBreak
+import neth.iecal.curbox.data.models.unlockDelayMinutes
+import neth.iecal.curbox.data.models.changeDelayMinutes
 import neth.iecal.curbox.data.models.withoutFinishedBreaks
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.data.models.keywordGroupsAsAppGroups
@@ -802,7 +805,7 @@ class DataStoreManager(private val context: Context) {
     suspend fun requestGroupBreaks(
         targets: Map<String, List<String>>,
         durationMinutes: Int,
-        wait: BreakWait = BreakWait.GROUP_DELAY
+        wait: BreakWait = BreakWait.UNLOCK
     ): Boolean {
         var added = false
         settingsDataStore.updateData { current ->
@@ -812,7 +815,12 @@ class DataStoreManager(private val context: Context) {
                 System.currentTimeMillis(), AntiUninstallBridge.isLocked(context), wait
             )
             added = updated != null
-            updated?.copy(waitClock = clock) ?: current
+            if (updated == null) return@updateData current
+            // Kept so the apps unlocked most often are listed first.
+            val apps = if (wait != BreakWait.UNLOCK) emptyList()
+            else targets.values.flatten().distinct().filter { it != GroupBreak.WEBSITES }
+            val counts = updated.unlockCounts + apps.associateWith { (updated.unlockCounts[it] ?: 0) + 1 }
+            updated.copy(waitClock = clock, unlockCounts = counts)
         }
         return added
     }
@@ -1076,10 +1084,12 @@ class DataStoreManager(private val context: Context) {
 
     private fun weakenedGroupDelay(field: GatedSettingsField, current: Settings, proposed: Settings): Int {
         if (field != GatedSettingsField.APP_GROUPS) return 0
+        val changeDelay = current.changeDelayMinutes
         return current.blockedAppGroups
-            .filter { it.delayMinutes > 0 }
-            .filterNot { RestrictionComparator.appGroups(listOf(it), proposed.blockedAppGroups) }
-            .maxOfOrNull { it.delayMinutes } ?: 0
+            .filterNot {
+                RestrictionComparator.appGroups(listOf(it), proposed.blockedAppGroups, changeDelay)
+            }
+            .maxOfOrNull { it.unlockDelayMinutes(changeDelay) } ?: 0
     }
 
     /**

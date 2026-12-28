@@ -30,6 +30,7 @@ import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppGroupConfig
 import neth.iecal.curbox.data.models.GroupBreak
 import neth.iecal.curbox.data.models.withUnlockRule
+import neth.iecal.curbox.data.models.changeDelayMinutes
 import neth.iecal.curbox.data.models.AppUsageConfig
 import neth.iecal.curbox.data.models.WaitClock
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
@@ -377,7 +378,7 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                 Log.d("AppBlocker", "Settings updated, groups count: ${settings.blockedAppGroups.size}")
 
                 val newBlockedAppsList = ConcurrentHashMap<String, MutableList<AppGroupEntry>>()
-                val groups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs().map { it.withUnlockRule() }
+                val groups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs().map { it.withUnlockRule(settings.changeDelayMinutes) }
                 groups.forEach { group ->
                     if (!group.isActive) return@forEach
 
