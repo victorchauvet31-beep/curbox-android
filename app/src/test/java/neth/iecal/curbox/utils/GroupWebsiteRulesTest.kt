@@ -8,7 +8,7 @@ import org.junit.Test
 class GroupWebsiteRulesTest {
     private fun group(allowsOnly: Boolean, vararg websites: String) = AppGroup(
         id = "g", name = "Group", selectedPackages = emptyList(),
-        selectedKeywords = websites.toList(), allowsOnlyWebsites = allowsOnly
+        selectedKeywords = websites.toList(), allowsOnlyWebsites = allowsOnly, isActive = true
     )
 
     private fun isStricter(old: AppGroup, new: AppGroup) =
