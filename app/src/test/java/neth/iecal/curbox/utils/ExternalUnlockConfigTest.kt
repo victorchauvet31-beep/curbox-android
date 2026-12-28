@@ -23,7 +23,8 @@ class ExternalUnlockConfigTest {
         assertTrue(RestrictionComparator.warningConfig(AppBlockerWarningScreenConfig(), protected))
         assertTrue(RestrictionComparator.warningConfig(protected, protected.copy(message = listOf("New message"))))
         assertFalse(RestrictionComparator.warningConfig(protected, protected.copy(timeInterval = protected.timeInterval + 1)))
-        assertFalse(RestrictionComparator.warningConfig(protected, protected.copy(proceedDelayInSecs = 0)))
+        // The wait is 0 unless set, so shortening one needs a longer one to start from.
+        assertFalse(RestrictionComparator.warningConfig(protected.copy(proceedDelayInSecs = 15), protected))
     }
 
     @Test fun oldSettingsLoadWithoutRequirementAndNewSettingsRoundTrip() {
