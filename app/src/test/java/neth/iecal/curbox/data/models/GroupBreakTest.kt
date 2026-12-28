@@ -20,7 +20,7 @@ class GroupBreakTest {
     )
 
     private fun Settings.ask(packages: List<String> = emptyList(), duration: Int = 120, locked: Boolean = false) =
-        withBreak("id", "g", packages, duration, clock, wall, locked)
+        withBreaks("id", mapOf("g" to packages), duration, clock, wall, locked)
 
     private val waiting = delayed.ask()!!.appBreaks.single()
 
@@ -55,7 +55,7 @@ class GroupBreakTest {
     @Test
     fun aGroupHasOneBreakAtATime() {
         assertNull(delayed.ask()!!.ask())
-        assertNull(delayed.withBreak("id", "gone", emptyList(), 60, clock, wall, false))
+        assertNull(delayed.withBreaks("id", mapOf("gone" to emptyList()), 60, clock, wall, false))
     }
 
     @Test
@@ -71,15 +71,38 @@ class GroupBreakTest {
     fun theLockHoldsTheStartBack() {
         val config = delayed.settingsChangeDelayConfig2.copy(requireTamperProtectionOff = true)
         val asked = delayed.copy(settingsChangeDelayConfig2 = config).ask(locked = true)!!
-        assertEquals(asked, asked.startingBreak("id", readyClock, readyWall, true))
-        assertTrue(asked.startingBreak("id", readyClock, readyWall, false).appBreaks.single().isStarted)
+        assertEquals(asked, asked.startingBreaks("id", readyClock, readyWall, true))
+        assertTrue(asked.startingBreaks("id", readyClock, readyWall, false).appBreaks.single().isStarted)
     }
 
     @Test
     fun finishedBreaksAreDropped() {
-        val settings = delayed.ask()!!.startingBreak("id", readyClock, readyWall, false)
+        val settings = delayed.ask()!!.startingBreaks("id", readyClock, readyWall, false)
         val later = readyClock + 121 * minute
         assertTrue(settings.withoutFinishedBreaks(later, readyWall + 121 * minute).appBreaks.isEmpty())
         assertEquals(settings, settings.withoutFinishedBreaks(readyClock, readyWall))
+    }
+
+    @Test
+    fun differentAppsOfAGroupCanEachHaveABreak() {
+        val first = delayed.ask(listOf("video.app"))!!
+        assertEquals(2, first.withBreaks("two", mapOf("g" to listOf("chat.app")), 60, clock, wall, false)!!.appBreaks.size)
+        assertNull(first.withBreaks("two", mapOf("g" to emptyList()), 60, clock, wall, false))
+    }
+
+    @Test
+    fun anAppUnlockLeavesPriorityGroupsShut() {
+        val night = group.copy(id = "night", isPriority = true)
+        val groups = listOf(group, night)
+        assertEquals(setOf("g"), appUnlockTargets(groups, "video.app") { false }!!.keys)
+        assertNull(appUnlockTargets(groups, "video.app") { it.id == "night" })
+        assertEquals(setOf("night"), appUnlockTargets(listOf(night), "video.app") { true }!!.keys)
+        assertNull(appUnlockTargets(listOf(group, group.copy(id = "x", unlockMethod = UnlockMethod.NEVER)), "video.app") { false })
+    }
+
+    @Test
+    fun skippingTheWaitOnlyOpensForAShortWhile() {
+        val now = delayed.withBreaks("id", mapOf("g" to emptyList()), 1_000, clock, wall, false, isImmediate = true)!!
+        assertEquals(GroupBreak.MAX_IMMEDIATE_MINUTES, now.appBreaks.single().durationMinutes)
     }
 }

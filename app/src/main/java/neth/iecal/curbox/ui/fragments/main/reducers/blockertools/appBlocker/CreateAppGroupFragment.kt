@@ -28,6 +28,7 @@ import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableW
 import neth.iecal.curbox.utils.scheduleConflictsWith
 import neth.iecal.curbox.ui.openScreenOver
 import neth.iecal.curbox.utils.TemporaryDisableDialog
+import neth.iecal.curbox.data.models.UnlockMethod
 import java.util.UUID
 
 class CreateAppGroupFragment : Fragment() {
@@ -118,6 +119,14 @@ class CreateAppGroupFragment : Fragment() {
                             viewModel.currentUsageConfig = config.usage
                         }
                         viewModel.warningScrnConfig = group.warningScreenConfig
+                        binding.unlockMethod.check(
+                            when (group.unlockMethod) {
+                                UnlockMethod.AFTER_DELAY -> R.id.unlock_after_delay
+                                UnlockMethod.NEVER -> R.id.unlock_never
+                                else -> R.id.unlock_now
+                            }
+                        )
+                        binding.switchPriority.isChecked = group.isPriority
                     }
                 }
             }
@@ -193,6 +202,12 @@ class CreateAppGroupFragment : Fragment() {
             temporarilyDisabledUntilMs = targetExistingGroup?.temporarilyDisabledUntilMs ?: 0L,
             warningScreenConfig = viewModel.warningScrnConfig,
             autoAddNewApps = autoAddNewApps,
+            unlockMethod = when (binding.unlockMethod.checkedRadioButtonId) {
+                R.id.unlock_after_delay -> UnlockMethod.AFTER_DELAY
+                R.id.unlock_never -> UnlockMethod.NEVER
+                else -> UnlockMethod.NOW
+            },
+            isPriority = binding.switchPriority.isChecked,
             autoAddCheckedUntilMs =
                 if (autoAddNewApps && targetExistingGroup?.autoAddNewApps == true) targetExistingGroup.autoAddCheckedUntilMs
                 else System.currentTimeMillis()

@@ -29,6 +29,7 @@ import neth.iecal.curbox.data.db.BlockEventEntity
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppGroupConfig
 import neth.iecal.curbox.data.models.GroupBreak
+import neth.iecal.curbox.data.models.withUnlockRule
 import neth.iecal.curbox.data.models.AppUsageConfig
 import neth.iecal.curbox.data.models.WaitClock
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
@@ -92,7 +93,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         val config: AppGroupConfig,
         val groupPackages: List<String>,
         val websitePatterns: CompiledKeywords,
-        val warningConfig: AppBlockerWarningScreenConfig
+        val warningConfig: AppBlockerWarningScreenConfig,
+        val isPriority: Boolean = false
     )
 
     private val blockedAppsList = ConcurrentHashMap<String, MutableList<AppGroupEntry>>()
@@ -375,7 +377,7 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                 Log.d("AppBlocker", "Settings updated, groups count: ${settings.blockedAppGroups.size}")
 
                 val newBlockedAppsList = ConcurrentHashMap<String, MutableList<AppGroupEntry>>()
-                val groups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs()
+                val groups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs().map { it.withUnlockRule() }
                 groups.forEach { group ->
                     if (!group.isActive) return@forEach
 
@@ -390,7 +392,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                             config,
                             groupPackages,
                             WebsiteLists.compile(service, group),
-                            group.warningScreenConfig
+                            group.warningScreenConfig,
+                            group.isPriority
                         )
                         groupPackages.forEach { pkg ->
                             newBlockedAppsList.getOrPut(pkg) { mutableListOf() }.add(entry)
@@ -696,6 +699,10 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         val others = (blocked + blockedEntry + endingSoon)
             .filter { it.groupId != leader.id }
             .map { it.toOverlapGroup(now) }
+            .filterNot { other ->
+                // A priority group is only opened by its own warning, never along with another.
+                blockedAppsList[packageName].orEmpty().any { it.groupId == other.id && it.isPriority }
+            }
         val warning = AppGroupOverlap.combine(leader, others)
         showWarningScreen(packageName, warning.groupId, warning.config, warning.coveredGroupIds)
     }

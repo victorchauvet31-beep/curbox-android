@@ -2303,4 +2303,22 @@
     <string name="break_remove_title">How long should these apps be open?</string>
     <string name="break_already">This group already has a break. Cancel it first.</string>
     <string name="break_notification_title">Time left before blocking returns</string>
+    <string name="break_running">Open for %1$s more.</string>
+    <string name="break_stop">Stop</string>
+    <string name="unlock_method_title">Unlocking</string>
+    <string name="unlock_method_now">Right away with the warning screen checks, or after the delay</string>
+    <string name="unlock_method_delay">Only after the delay</string>
+    <string name="unlock_method_never">Never</string>
+    <string name="group_priority">Priority group</string>
+    <string name="group_priority_desc">Unlocking an app through another group does not open it here.</string>
+    <string name="unlock_never_temporary">This group can\'t be unlocked for a while.</string>
+    <string name="unlock_section_groups">Groups</string>
+    <string name="unlock_group_whole">The whole group</string>
+    <string name="unlock_group_after_delay">The whole group, only after the delay</string>
+    <string name="unlock_status_free">Not blocked right now</string>
+    <string name="unlock_now_option">Now, with the checks</string>
+    <string name="unlock_later_option">Later, after the delay</string>
+    <string name="unlock_duration_title">How long should it be open?</string>
+    <string name="unlock_needs_delay">Turn on the change delay to unlock this group.</string>
+    <string name="unlock_status_after_delay">Only after the delay</string>
 </resources>

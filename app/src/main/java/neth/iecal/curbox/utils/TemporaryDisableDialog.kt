@@ -11,11 +11,19 @@ import neth.iecal.curbox.R
 object TemporaryDisableDialog {
     const val UNTIL_MANUALLY_ENABLED = -1L
 
-    fun show(fragment: Fragment, title: String, onConfirm: (Long) -> Unit) {
+    fun show(
+        fragment: Fragment,
+        title: String,
+        allowUntilEnabled: Boolean = true,
+        onConfirm: (Long) -> Unit
+    ) {
         val content = fragment.layoutInflater.inflate(R.layout.dialog_temporary_disable_group, null)
         val choices = content.findViewById<RadioGroup>(R.id.group_temporary_duration)
         val customLayout = content.findViewById<TextInputLayout>(R.id.layout_custom_minutes)
         val customInput = content.findViewById<TextInputEditText>(R.id.input_custom_minutes)
+
+        content.findViewById<View>(R.id.duration_until_enabled).visibility =
+            if (allowUntilEnabled) View.VISIBLE else View.GONE
 
         choices.setOnCheckedChangeListener { _, checkedId ->
             customLayout.visibility =

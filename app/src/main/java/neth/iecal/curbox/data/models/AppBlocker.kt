@@ -16,6 +16,10 @@ data class AppGroup(
     val autoAddNewApps: Boolean = false,
     // Advanced after every check, so an auto-added app the user removes stays removed.
     val autoAddCheckedUntilMs: Long = 0L,
+    /** How the group may be opened for a while, one of [UnlockMethod]. */
+    val unlockMethod: String = UnlockMethod.NOW,
+    /** An unlock asked for through another group does not open the apps of a priority group. */
+    val isPriority: Boolean = false,
     // Kept only so settings written by older versions can be migrated.
     @Deprecated("Use config")
     val blockingType: AppBlockingType = AppBlockingType.Usage, // "USAGE" or "TIME"

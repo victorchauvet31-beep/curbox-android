@@ -40,6 +40,7 @@ import neth.iecal.curbox.data.models.AppUsageConfig
 import neth.iecal.curbox.data.models.FocusBlockMode
 import neth.iecal.curbox.data.models.AppGroup
 import neth.iecal.curbox.data.models.GroupBreak
+import neth.iecal.curbox.data.models.withUnlockRule
 import neth.iecal.curbox.data.models.WaitClock
 import neth.iecal.curbox.data.models.hasWebsites
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
@@ -457,7 +458,7 @@ class KeywordBlocker : BaseBlocker() {
 
                 appBreaks = settings.appBreaks
                 waitClock = settings.waitClock
-                loadedGroups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs()
+                loadedGroups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs().map { it.withUnlockRule() }
                     .filter { it.isActive && it.hasWebsites }
                 isTurnedOn = loadedGroups.isNotEmpty()
 

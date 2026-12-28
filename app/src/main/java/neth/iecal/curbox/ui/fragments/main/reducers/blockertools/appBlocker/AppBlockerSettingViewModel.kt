@@ -85,9 +85,15 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     val liveState: StateFlow<LiveAndRequested?> = _liveState
 
     suspend fun requestBreak(groupId: String, packages: List<String>, durationMinutes: Int): Boolean =
-        dataStoreManager.requestGroupBreak(groupId, packages, durationMinutes).also {
-            if (it) requestAppBlockerRefresh()
-        }
+        requestBreaks(mapOf(groupId to packages), durationMinutes)
+
+    suspend fun requestBreaks(
+        targets: Map<String, List<String>>,
+        durationMinutes: Int,
+        isImmediate: Boolean = false
+    ): Boolean = dataStoreManager.requestGroupBreaks(targets, durationMinutes, isImmediate).also {
+        if (it) requestAppBlockerRefresh()
+    }
 
     suspend fun skipBreakWait(id: String, password: String): Boolean =
         dataStoreManager.skipWaitWithPassword(id, password)

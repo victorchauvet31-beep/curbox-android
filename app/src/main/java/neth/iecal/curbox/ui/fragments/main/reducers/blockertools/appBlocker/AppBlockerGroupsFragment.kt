@@ -30,6 +30,7 @@ import neth.iecal.curbox.Constants
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.AppGroup
 import neth.iecal.curbox.data.models.Settings
+import neth.iecal.curbox.data.models.UnlockMethod
 import neth.iecal.curbox.ui.activity.FragmentActivity
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
 import neth.iecal.curbox.ui.fragments.main.usage.SmartGroupsBottomSheet
@@ -224,12 +225,12 @@ class AppBlockerGroupsFragment : Fragment() {
                 groupBreak?.takeUnless { it.isWholeGroup }
                     ?.let { getString(R.string.break_apps, appNames(it.packages)) }
                     .orEmpty(),
-                onStart = { groupBreak?.let { viewModel.startBreak(it.id) } },
-                onCancel = { groupBreak?.let { viewModel.cancelBreak(it.id) } },
+                onStart = { groupBreak?.let { viewModel.startBreak(it.batch) } },
+                onCancel = { groupBreak?.let { viewModel.cancelBreak(it.batch) } },
                 onPassword = {
                     groupBreak?.let { waiting ->
                         DelayPasswordDialog.ask(this@AppBlockerGroupsFragment) {
-                            viewModel.skipBreakWait(waiting.id, it)
+                            viewModel.skipBreakWait(waiting.batch, it)
                         }
                     }
                 }
@@ -244,7 +245,7 @@ class AppBlockerGroupsFragment : Fragment() {
                 holder.switchActive.isChecked = isOn
                 when {
                     !isChecked -> askToTurnOffGroup(item)
-                    running != null && isOffForBreak -> viewModel.cancelBreak(running.id)
+                    running != null && isOffForBreak -> viewModel.cancelBreak(running.batch)
                     else -> turnOnGroup(group)
                 }
             }
@@ -292,6 +293,8 @@ class AppBlockerGroupsFragment : Fragment() {
         ) { minutes ->
             if (minutes == TemporaryDisableDialog.UNTIL_MANUALLY_ENABLED) {
                 viewModel.setGroupActive(group.id, false)
+            } else if (group.unlockMethod == UnlockMethod.NEVER) {
+                Toast.makeText(requireContext(), R.string.unlock_never_temporary, Toast.LENGTH_LONG).show()
             } else {
                 viewLifecycleOwner.lifecycleScope.launch {
                     if (!viewModel.requestBreak(group.id, emptyList(), minutes.toInt())) {

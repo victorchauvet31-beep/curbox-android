@@ -39,6 +39,8 @@ class ReducersFragment : Fragment() {
             ViewUtils.showHelpPopup(it, getString(R.string.help_reducers), "https://curbox.app/docs/reducers/overview/")
         }
 
+        UnlockList(this, view.findViewById(R.id.list_unlocks)).observe()
+
         val unlockButton = view.findViewById<ExtendedFloatingActionButton>(R.id.fab_unlock)
         unlockButton.setOnClickListener { UnlockSheet.show(childFragmentManager) }
         view.findViewById<NestedScrollView>(R.id.reducers_scroll).setOnScrollChangeListener(

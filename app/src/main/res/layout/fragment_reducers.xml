@@ -43,6 +43,12 @@
                 app:iconTint="?attr/colorOnSurfaceVariant" />
         </RelativeLayout>
 
+        <LinearLayout
+            android:id="@+id/list_unlocks"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_app_blocker"
             android:layout_width="match_parent"

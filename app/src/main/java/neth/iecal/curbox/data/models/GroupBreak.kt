@@ -19,8 +19,12 @@ data class GroupBreak(
     val durationMinutes: Int = 0,
     val readyAtMs: Long = 0L,
     val endsAtMs: Long = 0L,
-    val wallDeadlineMs: Long = 0L
+    val wallDeadlineMs: Long = 0L,
+    /** Breaks asked for together share this, and are started and cancelled together. */
+    val batchId: String = ""
 ) {
+    val batch: String get() = batchId.ifEmpty { id }
+
     val isWholeGroup: Boolean get() = packages.isEmpty()
 
     val isStarted: Boolean get() = endsAtMs > 0L
@@ -50,46 +54,91 @@ data class GroupBreak(
     }
 
     companion object {
+        const val MAX_IMMEDIATE_MINUTES = 120
         const val MIN_MINUTES = 1
         const val MAX_MINUTES = 43_200
     }
 }
 
 /**
- * Adds a break for a group, waiting for the change delay when something holds weaker changes back
- * and starting at once otherwise. A group has one at a time, so they can't be lined up back to
- * back to get around the wait. Returns null when the group already has one or does not exist.
+ * Adds breaks for [targets], a list of apps per group id where an empty list means the whole
+ * group. They wait for the change delay when something holds weaker changes back and start at
+ * once otherwise, or with [isImmediate], after the group's own checks were passed.
+ *
+ * Nothing can have two breaks at a time, so they can't be lined up back to back to get around
+ * the wait. Returns null, adding none, when one is refused.
  */
-fun Settings.withBreak(
-    id: String,
-    groupId: String,
-    packages: List<String>,
+fun Settings.withBreaks(
+    batchId: String,
+    targets: Map<String, List<String>>,
     durationMinutes: Int,
     clockMs: Long,
     wallMs: Long,
-    isLocked: Boolean
+    isLocked: Boolean,
+    isImmediate: Boolean = false
 ): Settings? {
-    if (blockedAppGroups.none { it.id == groupId }) return null
-    val others = appBreaks.filterNot { it.isOver(clockMs, wallMs) }
-    if (others.any { it.groupId == groupId }) return null
+    if (targets.isEmpty()) return null
+    if (isImmediate && settingsChangeDelayConfig2.isHeldByLock(isLocked)) return null
+    // Skipping a wait with the group's checks only opens it for a short while.
+    val longest = if (isImmediate && holdsWeakerChanges(isLocked)) {
+        GroupBreak.MAX_IMMEDIATE_MINUTES
+    } else {
+        GroupBreak.MAX_MINUTES
+    }
+    val current = appBreaks.filterNot { it.isOver(clockMs, wallMs) }
     val config = settingsChangeDelayConfig2
-    val waitMinutes = if (config.isEnabled) config.delayMinutes.coerceAtLeast(0) else 0
-    val added = GroupBreak(
-        id = id,
-        groupId = groupId,
-        packages = packages,
-        durationMinutes = durationMinutes.coerceIn(GroupBreak.MIN_MINUTES, GroupBreak.MAX_MINUTES),
-        readyAtMs = clockMs + waitMinutes * 60_000L
-    )
-    val placed = if (holdsWeakerChanges(isLocked)) added else added.start(clockMs, wallMs)
-    return copy(appBreaks = others + placed)
+    val waitMinutes = if (config.isEnabled && !isImmediate) config.delayMinutes.coerceAtLeast(0) else 0
+    val startsNow = isImmediate || !holdsWeakerChanges(isLocked)
+    val added = targets.map { (groupId, packages) ->
+        val group = blockedAppGroups.find { it.id == groupId } ?: return null
+        if (group.unlockMethod == UnlockMethod.NEVER) return null
+        val isTaken = current.any { other ->
+            other.groupId == groupId &&
+                (other.isWholeGroup || packages.isEmpty() || other.packages.any(packages::contains))
+        }
+        if (isTaken) return null
+        val groupBreak = GroupBreak(
+            id = "$batchId:$groupId",
+            groupId = groupId,
+            packages = packages,
+            durationMinutes = durationMinutes.coerceIn(GroupBreak.MIN_MINUTES, longest),
+            readyAtMs = clockMs + waitMinutes * 60_000L,
+            batchId = batchId
+        )
+        if (startsNow) groupBreak.start(clockMs, wallMs) else groupBreak
+    }
+    return copy(appBreaks = current + added)
 }
 
-/** Starts a ready break. "After I unlock" holds it back like any weaker change. */
-fun Settings.startingBreak(id: String, clockMs: Long, wallMs: Long, isLocked: Boolean): Settings {
+/** Starts a ready batch of breaks. "After I unlock" holds it back like any weaker change. */
+fun Settings.startingBreaks(batch: String, clockMs: Long, wallMs: Long, isLocked: Boolean): Settings {
     if (settingsChangeDelayConfig2.isHeldByLock(isLocked)) return this
-    val updated = appBreaks.map { if (it.id == id) it.start(clockMs, wallMs) else it }
+    val updated = appBreaks.map { if (it.batch == batch) it.start(clockMs, wallMs) else it }
     return if (updated == appBreaks) this else copy(appBreaks = updated)
+}
+
+/**
+ * Which apps to open in which groups to unlock [packageName]. Priority groups are left out
+ * when other groups hold the app too. Null when it can't be asked for: a group never unlocks, or
+ * a priority group is blocking it now ([isBlocking]) and has to be opened by itself.
+ */
+fun appUnlockTargets(
+    groups: List<AppGroup>,
+    packageName: String,
+    isBlocking: (AppGroup) -> Boolean
+): Map<String, List<String>>? {
+    val holding = groups.filter { group ->
+        group.isActive && group.selectedPackages.any { it.trim() == packageName }
+    }
+    if (holding.isEmpty() || holding.any { it.unlockMethod == UnlockMethod.NEVER }) return null
+    val (priority, normal) = holding.partition { it.isPriority }
+    val opened = when {
+        priority.isEmpty() -> normal
+        holding.size == 1 -> holding
+        priority.any(isBlocking) -> return null
+        else -> normal
+    }
+    return opened.takeIf { it.isNotEmpty() }?.associate { it.id to listOf(packageName) }
 }
 
 /** Drops breaks that ended or whose group is gone. */

@@ -86,16 +86,19 @@ class WaitingChangeView @JvmOverloads constructor(
         details: String,
         onStart: () -> Unit,
         onCancel: () -> Unit,
-        onPassword: () -> Unit
+        onPassword: () -> Unit,
+        showRunning: Boolean = false
     ) {
         change = null
         removeCallbacks(tick)
-        breakState = groupBreak?.takeUnless { it.isStarted }?.let { BreakState(it, settings, isLocked) }
+        breakState = groupBreak?.takeIf { showRunning || !it.isStarted }?.let { BreakState(it, settings, isLocked) }
         isVisible = breakState != null
         if (breakState == null) return
         binding.textWaitingDetails.isVisible = details.isNotEmpty()
         binding.textWaitingDetails.text = details
-        binding.btnUndoWaiting.setText(R.string.waiting_keep_on)
+        binding.btnUndoWaiting.setText(
+            if (groupBreak?.isStarted == true) R.string.break_stop else R.string.waiting_keep_on
+        )
         binding.btnUndoWaiting.setOnClickListener { onCancel() }
         this.onStart = onStart
         this.onPassword = onPassword
@@ -106,6 +109,15 @@ class WaitingChangeView @JvmOverloads constructor(
         removeCallbacks(tick)
         val state = breakState ?: return
         val config = state.settings.settingsChangeDelayConfig2
+        if (state.groupBreak.isStarted) {
+            val left = state.groupBreak.remainingMs(state.settings.waitClock.now().timeMs, System.currentTimeMillis())
+            binding.btnStartBreak.isVisible = false
+            isVisible = left > 0L
+            binding.textWaiting.text =
+                context.getString(R.string.break_running, SettingsChangeDelayUtils.formatWait(left))
+            if (isAttachedToWindow && left > 0L) postDelayed(tick, (left - 1L) % 60_000L + 1L)
+            return
+        }
         val remaining = state.groupBreak.readyAtMs - state.settings.waitClock.now().timeMs
         val heldByLock = config.isHeldByLock(state.isLocked)
         val length = TimeTools.formatTimeForWidget(state.groupBreak.durationMinutes * 60_000L)

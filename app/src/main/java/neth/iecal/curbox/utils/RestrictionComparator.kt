@@ -1,6 +1,7 @@
 package neth.iecal.curbox.utils
 
 import com.google.gson.Gson
+import neth.iecal.curbox.data.models.UnlockMethod
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppBlockingType
 import neth.iecal.curbox.data.models.AppGroup
@@ -167,6 +168,8 @@ object RestrictionComparator {
         // A list never changes once saved, so the same ID means the same websites.
         if (!n.websiteLists.map { it.id }.containsAll(o.websiteLists.map { it.id })) return false
         if (o.autoAddNewApps && !n.autoAddNewApps) return false
+        if (UnlockMethod.strictness(n.unlockMethod) < UnlockMethod.strictness(o.unlockMethod)) return false
+        if (o.isPriority && !n.isPriority) return false
         if (!warningConfig(o.warningScreenConfig, n.warningScreenConfig)) return false
         val oldConfig = o.config ?: return false
         val newConfig = n.config ?: return false

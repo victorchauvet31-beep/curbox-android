@@ -36,8 +36,8 @@ import neth.iecal.curbox.data.models.Settings
 import neth.iecal.curbox.data.models.SettingsChangeDelayConfig
 import neth.iecal.curbox.data.models.SettingsChangeDelayPrefs
 import neth.iecal.curbox.data.models.holdsWeakerChanges
-import neth.iecal.curbox.data.models.startingBreak
-import neth.iecal.curbox.data.models.withBreak
+import neth.iecal.curbox.data.models.startingBreaks
+import neth.iecal.curbox.data.models.withBreaks
 import neth.iecal.curbox.data.models.withoutFinishedBreaks
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.data.models.keywordGroupsAsAppGroups
@@ -795,16 +795,20 @@ class DataStoreManager(private val context: Context) {
     }
 
     /**
-     * Asks to leave a group, or only [packages] of it, open for a while. See [withBreak].
+     * Asks to leave groups, or only some of their apps, open for a while. See [withBreaks].
      * Returns false when nothing was added.
      */
-    suspend fun requestGroupBreak(groupId: String, packages: List<String>, durationMinutes: Int): Boolean {
+    suspend fun requestGroupBreaks(
+        targets: Map<String, List<String>>,
+        durationMinutes: Int,
+        isImmediate: Boolean = false
+    ): Boolean {
         var added = false
         settingsDataStore.updateData { current ->
             val clock = current.waitClock.now()
-            val updated = current.withBreak(
-                UUID.randomUUID().toString(), groupId, packages, durationMinutes,
-                clock.timeMs, System.currentTimeMillis(), AntiUninstallBridge.isLocked(context)
+            val updated = current.withBreaks(
+                UUID.randomUUID().toString(), targets, durationMinutes, clock.timeMs,
+                System.currentTimeMillis(), AntiUninstallBridge.isLocked(context), isImmediate
             )
             added = updated != null
             updated?.copy(waitClock = clock) ?: current
@@ -841,20 +845,20 @@ class DataStoreManager(private val context: Context) {
     }
 
     /** Starts the time of a break that has finished waiting. */
-    suspend fun startGroupBreak(id: String) {
+    suspend fun startGroupBreak(batch: String) {
         settingsDataStore.updateData { current ->
             val clock = current.waitClock.now()
-            val updated = current.startingBreak(
-                id, clock.timeMs, System.currentTimeMillis(), AntiUninstallBridge.isLocked(context)
+            val updated = current.startingBreaks(
+                batch, clock.timeMs, System.currentTimeMillis(), AntiUninstallBridge.isLocked(context)
             )
             if (updated === current) current else updated.copy(waitClock = clock)
         }
     }
 
     /** Giving up a break only makes rules stronger, so it never waits. */
-    suspend fun cancelGroupBreak(id: String) {
+    suspend fun cancelGroupBreak(batch: String) {
         settingsDataStore.updateData { current ->
-            current.copy(appBreaks = current.appBreaks.filterNot { it.id == id })
+            current.copy(appBreaks = current.appBreaks.filterNot { it.batch == batch })
         }
     }
 

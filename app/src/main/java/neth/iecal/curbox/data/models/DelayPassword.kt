@@ -48,7 +48,7 @@ fun Settings.skipWait(key: String, password: String, nowMs: Long, isLocked: Bool
     val config = settingsChangeDelayConfig2
     if (key == PASSWORD_KEY || config.isHeldByLock(isLocked)) return null
     val isChange = config.pendingChanges.any { it.field == key }
-    val isBreak = appBreaks.any { it.id == key && it.isWaiting(nowMs) }
+    val isBreak = appBreaks.any { it.batch == key && it.isWaiting(nowMs) }
     if (!isChange && !isBreak) return null
     if (config.passwordHash.isEmpty() || !DelayPassword.matches(password, config.passwordHash)) return null
     return copy(
@@ -57,7 +57,7 @@ fun Settings.skipWait(key: String, password: String, nowMs: Long, isLocked: Bool
                 if (it.field == key) it.copy(appliesAtMs = nowMs) else it
             }
         ),
-        appBreaks = appBreaks.map { if (it.id == key) it.copy(readyAtMs = nowMs) else it }
+        appBreaks = appBreaks.map { if (it.batch == key) it.copy(readyAtMs = nowMs) else it }
     )
 }
 
