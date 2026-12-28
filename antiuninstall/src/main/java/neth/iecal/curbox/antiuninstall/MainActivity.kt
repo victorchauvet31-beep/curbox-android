@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.text.format.DateUtils
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -97,6 +98,13 @@ class MainActivity : AppCompatActivity() {
         binding.apkSwitch.setOnCheckedChangeListener { _, on ->
             if (on) binding.adbSwitch.isChecked = true
             binding.adbSwitch.isEnabled = !on
+            binding.inputLayoutApkHours.isVisible = on
+        }
+        binding.inputApkHours.doAfterTextChanged { binding.inputLayoutApkHours.error = null }
+        if (savedInstanceState == null) binding.inputApkHours.setText(Lock.apkWaitHours(this).toString())
+        binding.apkButton.setOnClickListener {
+            if (Lock.apkState(this) == null) Lock.requestApkInstalls(this) else Lock.cancelApkInstalls(this)
+            refresh()
         }
         binding.lockButton.setOnClickListener { onLockClicked() }
         binding.removeButton.setOnClickListener { confirmRemove() }
@@ -182,7 +190,19 @@ class MainActivity : AppCompatActivity() {
         // USB debugging is only chosen while setting the lock, so a stray tap here can't cut off adb.
         binding.adbLockedText.text =
             getString(if (Lock.blocksAdb(this)) R.string.adb_locked else R.string.adb_open)
-        binding.apkLockedText.isVisible = Lock.blocksApkInstalls(this)
+        val blocksApk = Lock.blocksApkInstalls(this)
+        binding.apkLockedText.isVisible = blocksApk
+        binding.apkButton.isVisible = blocksApk
+        if (blocksApk) {
+            val apk = Lock.apkState(this)
+            val hours = Lock.apkWaitHours(this)
+            binding.apkLockedText.text = when {
+                apk == null -> resources.getQuantityString(R.plurals.apk_locked_hours, hours, hours)
+                apk.isOpen -> getString(R.string.apk_open, DateUtils.formatElapsedTime(apk.timeLeftMs / 1000L))
+                else -> getString(R.string.apk_waiting, DateUtils.formatElapsedTime(apk.timeLeftMs / 1000L))
+            }
+            binding.apkButton.setText(if (apk == null) R.string.apk_ask else R.string.apk_cancel)
+        }
         val dnsHost = Lock.dnsHost(this)
         binding.dnsLockedText.isVisible = dnsHost != null
         if (dnsHost != null) binding.dnsLockedText.text = getString(R.string.dns_locked, dnsHost)
@@ -413,8 +433,13 @@ class MainActivity : AppCompatActivity() {
         val days = selectedDays().coerceAtLeast(1)
         val blockAdb = binding.adbSwitch.isChecked
         val blockApk = binding.apkSwitch.isChecked
+        val apkHours = binding.inputApkHours.text?.toString()?.toIntOrNull() ?: 0
+        if (blockApk && apkHours !in 1..Lock.MAX_APK_HOURS) {
+            binding.inputLayoutApkHours.error = getString(R.string.apk_hours_invalid, Lock.MAX_APK_HOURS)
+            return
+        }
         if (dnsHost == null) {
-            Lock.lock(this, mode, days, password, blockAdb, blockApk, null)
+            Lock.lock(this, mode, days, password, blockAdb, blockApk, apkHours, null)
             onLocked()
             return
         }
@@ -426,7 +451,7 @@ class MainActivity : AppCompatActivity() {
         val app = applicationContext
         Thread {
             val check = PrivateDns.tryHost(app, dnsHost)
-            if (check == PrivateDns.Check.WORKS) Lock.lock(app, mode, days, password, blockAdb, blockApk, dnsHost)
+            if (check == PrivateDns.Check.WORKS) Lock.lock(app, mode, days, password, blockAdb, blockApk, apkHours, dnsHost)
             dnsFailure = when (check) {
                 PrivateDns.Check.WORKS -> null
                 PrivateDns.Check.UNREACHABLE -> dnsText to R.string.dns_error_unreachable

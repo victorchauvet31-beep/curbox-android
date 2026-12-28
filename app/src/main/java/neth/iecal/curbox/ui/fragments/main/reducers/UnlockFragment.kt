@@ -169,7 +169,8 @@ class UnlockFragment : Fragment() {
     }
 
     private fun appRows(packageManager: PackageManager, blocking: Set<String>): List<AppRow> {
-        val packages = activeGroups.flatMap { it.selectedPackages.map(String::trim) }.distinct()
+        val packages = activeGroups.flatMap { it.selectedPackages.map(String::trim) }.distinct() -
+            requireContext().packageName
         return packages.mapNotNull { packageName ->
             // An app removed from the phone can stay in a group, but there is nothing to unlock.
             val info = try {

@@ -306,7 +306,6 @@ class CreateAppGroupFragment : Fragment() {
     private fun openAppSelector() {
         val intent = Intent(requireContext(), SelectAppsActivity::class.java).apply {
             putStringArrayListExtra("PRE_SELECTED_APPS", selectedApps)
-            putExtra(SelectAppsActivity.EXTRA_ALLOW_CURBOX, true)
             putExtra(SelectAppsActivity.EXTRA_AUTO_ADD_NEW_APPS, autoAddNewApps)
         }
         selectAppsLauncher.launch(intent)

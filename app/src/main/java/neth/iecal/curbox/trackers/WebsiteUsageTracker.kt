@@ -39,6 +39,7 @@ import kotlin.text.substring
 class WebsiteUsageTracker {
 
     companion object {
+        private const val SETTLE_READ_MS = 500L
         // Flush the running session this often so time is recorded even when a
         // browser (e.g. Firefox/GeckoView) does not fire a url change or leave
         // event that would otherwise trigger a commit.
@@ -202,11 +203,38 @@ class WebsiteUsageTracker {
             return
         }
 
+        if (BuildConfig.DEBUG) Log.d("w source node", event.source.toString())
+        readAddressBar(packageName, event.source)
+
+        // Some browsers send their last event before the address bar shows the new page.
+        mainHandler.removeCallbacks(settleRead)
+        settlingPackage = packageName
+        mainHandler.postDelayed(settleRead, SETTLE_READ_MS)
+    }
+
+    private var settlingPackage = ""
+    private val settleRead = Runnable {
+        if (destroyed) return@Runnable
+        val packageName = settlingPackage
+        // Off the main thread, since finding the bar in some browsers walks the screen.
+        scope.launch {
+            try {
+                if (service.rootInActiveWindow?.packageName?.toString() == packageName) {
+                    readAddressBar(packageName, null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("WebsiteUsageTracker", "Failed to read the address bar", e)
+            }
+        }
+    }
+
+    private fun readAddressBar(packageName: String, source: AccessibilityNodeInfo?) {
         val rootNode = service.rootInActiveWindow ?: return
         val urlBarInfo = URL_BAR_ID_LIST[packageName] ?: return
 
 
-        if (BuildConfig.DEBUG) Log.d("w source node", event.source.toString())
         try {
             val nodes = urlBarInfo.overlayUrlBarIds.firstNotNullOfOrNull { id ->
                 AccessibilityHelper.findElementById(rootNode, id)
@@ -215,7 +243,7 @@ class WebsiteUsageTracker {
                 rootNode,
                 urlBarInfo.displayUrlBarId
             ) ?: AccessibilityHelper.findElementById(
-                event.source,
+                source,
                 urlBarInfo.displayUrlBarId
             ) ?: return
             if (BuildConfig.DEBUG) Log.d("found node", nodes.toString())
@@ -457,6 +485,7 @@ class WebsiteUsageTracker {
     }
 
     fun onDestroy() {
+        mainHandler.removeCallbacks(settleRead)
         if (destroyed) return
         destroyed = true
         settingsJob?.cancel()

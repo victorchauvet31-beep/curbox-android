@@ -109,13 +109,7 @@ object Protection {
         // A shell user can undo almost anything an app sets up, for example by revoking this
         // app's WRITE_SECURE_SETTINGS grant. Turning off debugging closes every adb route at once.
         setRestriction(dpm, admin, UserManager.DISALLOW_DEBUGGING_FEATURES, locked && Lock.blocksAdb(context))
-        // The Play Store keeps updating apps. Only APK files opened on the phone are refused.
-        val blockApk = locked && Lock.blocksApkInstalls(context)
-        setRestriction(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, blockApk)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // An update installed from another profile would replace Curbox for this one too.
-            setRestriction(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, blockApk)
-        }
+        applyApkRestriction(context)
         if (PrivateDns.isSupported()) {
             // Unlocking only lets the DNS be changed again. It stays on the host the user picked.
             val lockDns = locked && Lock.dnsHost(context) != null
@@ -124,6 +118,23 @@ object Protection {
             setChromeSecureDnsOff(dpm, admin, lockDns)
         }
         if (locked) keepAccessibilityOn(context)
+    }
+
+    // The Play Store keeps updating apps. Only APK files opened on the phone are refused.
+    fun applyApkRestriction(context: Context) {
+        if (!isDeviceOwner(context)) return
+        val dpm = dpm(context)
+        val admin = admin(context)
+        val blockApk = Lock.isLocked(context) && Lock.blocksApkInstalls(context) &&
+            Lock.apkState(context)?.isOpen != true
+        // Called every second while its screen counts down, so only a change is written.
+        val applied = dpm.getUserRestrictions(admin)
+        if (applied.getBoolean(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES) == blockApk) return
+        setRestriction(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, blockApk)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // An update installed from another profile would replace Curbox for this one too.
+            setRestriction(dpm, admin, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY, blockApk)
+        }
     }
 
     /** Puts the Private DNS back on the locked host if something changed it. */

@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.text.format.DateUtils
 
 /**
  * Keeps this process alive so it can react the moment Curbox's accessibility switch is turned off,
@@ -47,12 +48,18 @@ class GuardService : Service() {
         }
     }
 
+    private var showedApkState = false
+
     private val heartbeat = object : Runnable {
         override fun run() {
             Protection.keepAccessibilityOn(this@GuardService)
             Protection.keepDnsLocked(this@GuardService)
             ProtectedApps.keepAllowed(this@GuardService)
             Lock.tick(this@GuardService)
+            // The notification counts down while APK installs are asked for.
+            val isApkAsked = Lock.apkState(this@GuardService) != null
+            if (isApkAsked || showedApkState) startInForeground()
+            showedApkState = isApkAsked
             handler.postDelayed(this, HEARTBEAT_MS)
         }
     }
@@ -114,9 +121,7 @@ class GuardService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle(
-                getString(if (Lock.isLocked(this)) R.string.guard_notification else R.string.guard_notification_unlocked)
-            )
+            .setContentTitle(notificationTitle())
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -128,6 +133,17 @@ class GuardService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun notificationTitle(): String {
+        val apk = Lock.apkState(this)
+        if (apk != null) {
+            val left = DateUtils.formatElapsedTime(apk.timeLeftMs / 1000L)
+            return getString(if (apk.isOpen) R.string.apk_open else R.string.apk_waiting, left)
+        }
+        return getString(
+            if (Lock.isLocked(this)) R.string.guard_notification else R.string.guard_notification_unlocked
+        )
     }
 
     companion object {

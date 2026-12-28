@@ -19,7 +19,14 @@ object Lock {
     private const val KEY_DNS_HOST = "dns_host"
     private const val KEY_BLOCK_APK = "block_apk_installs"
 
+    private const val KEY_APK_HOURS = "apk_wait_hours"
+
     private const val DAY_MS = 24 * 60 * 60_000L
+    private const val HOUR_MS = 60 * 60_000L
+    private const val APK_OPEN_MS = 30 * 60_000L
+
+    const val DEFAULT_APK_HOURS = 24
+    const val MAX_APK_HOURS = 720
 
     /** About three months. Only time with the phone on counts, so the real wait is longer still. */
     const val MAX_WAIT_DAYS = 90
@@ -61,6 +68,7 @@ object Lock {
         password: String,
         blockAdb: Boolean,
         blockApkInstalls: Boolean,
+        apkWaitHours: Int,
         dnsHost: String?
     ) {
         if (!Protection.isSetUp(context)) return
@@ -71,9 +79,11 @@ object Lock {
             .putString(KEY_PASSWORD, if (mode == Mode.PASSWORD) hash(password) else "")
             .putBoolean(KEY_BLOCK_ADB, blockAdb)
             .putBoolean(KEY_BLOCK_APK, blockApkInstalls)
+            .putInt(KEY_APK_HOURS, apkWaitHours.coerceIn(1, MAX_APK_HOURS))
             .putString(KEY_DNS_HOST, dnsHost.orEmpty())
             .commit()
         ReleaseTimer(context).cancel()
+        apkTimer(context).cancel()
         Protection.apply(context)
         CurboxBridge.tellCurboxLockChanged(context)
         GuardService.start(context)
@@ -99,14 +109,57 @@ object Lock {
     /** Opens the lock once its wait is over. Called by the heartbeat and the screen. */
     fun tick(context: Context) {
         if (timeLeft(context) == 0L) unlock(context)
+        // Opens and closes APK installs as their own wait goes by.
+        if (apkTimer(context).isRequested) Protection.applyApkRestriction(context)
     }
 
     fun unlock(context: Context) {
         prefs(context).edit().putBoolean(KEY_LOCKED, false).commit()
         ReleaseTimer(context).cancel()
+        apkTimer(context).cancel()
         Protection.apply(context)
         CurboxBridge.tellCurboxLockChanged(context)
         GuardService.start(context)
+    }
+
+    /** APK installs asked for while locked: a wait, then a short time where they work. */
+    data class ApkState(val isOpen: Boolean, val timeLeftMs: Long)
+
+    private fun apkTimer(context: Context) = ReleaseTimer(context, "apk_release")
+
+    fun apkWaitHours(context: Context) =
+        prefs(context).getInt(KEY_APK_HOURS, DEFAULT_APK_HOURS).coerceIn(1, MAX_APK_HOURS)
+
+    fun requestApkInstalls(context: Context) {
+        if (!isLocked(context) || !blocksApkInstalls(context)) return
+        apkTimer(context).request()
+        GuardService.start(context)
+    }
+
+    fun cancelApkInstalls(context: Context) {
+        apkTimer(context).cancel()
+        Protection.applyApkRestriction(context)
+        GuardService.start(context)
+    }
+
+    /** Null when nothing was asked for, or the time to install is over. */
+    fun apkState(context: Context): ApkState? {
+        val timer = apkTimer(context)
+        if (!isLocked(context) || !timer.isRequested) return null
+        // Debug builds count an hour as one minute, and keep installs open for one.
+        val wait = apkWaitHours(context) * if (BuildConfig.DEBUG) 60_000L else HOUR_MS
+        val open = if (BuildConfig.DEBUG) 60_000L else APK_OPEN_MS
+        val waited = timer.tick()
+        return when {
+            waited < wait -> ApkState(false, wait - waited)
+            waited < wait + open -> ApkState(true, wait + open - waited)
+            else -> {
+                timer.cancel()
+                // Whoever notices that the time is over blocks them again.
+                Protection.applyApkRestriction(context)
+                null
+            }
+        }
     }
 
     private fun hash(password: String): String =

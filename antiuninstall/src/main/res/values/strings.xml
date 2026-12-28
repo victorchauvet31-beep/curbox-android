@@ -59,7 +59,7 @@
     <string name="adb_switch">Also turn off USB debugging</string>
     <string name="adb_switch_help">Someone with a computer can use USB debugging to get around the lock. Apps that need it, like Shizuku, stop working until you unlock.</string>
     <string name="apk_switch">Make app file installs wait</string>
-    <string name="apk_switch_help">No APK file can be installed until you unlock, so a changed copy of Curbox has to wait too. The Play Store still installs and updates apps. This also turns off USB debugging.</string>
+    <string name="apk_switch_help">No APK file can be installed while locked, so a changed copy of Curbox has to wait too. You can ask to install one. After your wait, it works for 30 minutes. The Play Store still installs and updates apps. This also turns off USB debugging.</string>
     <string name="dns_switch">Also lock the DNS</string>
     <string name="dns_switch_help">Your phone uses a DNS service to find websites. Some of them block adult or harmful sites in every app. This keeps the one you pick in place until you unlock. Some apps and browsers can still use their own.</string>
     <string name="dns_hint">DNS name</string>
@@ -111,7 +111,6 @@
     <string name="escape_key_done">This app is unlocked. You can change the lock or remove this app now.</string>
     <string name="adb_locked">USB debugging is off. It stays off until you unlock.</string>
     <string name="adb_open">USB debugging is allowed. Someone with a computer can use it to get around the lock.</string>
-    <string name="apk_locked">APK files cannot be installed until you unlock.</string>
     <string name="dns_locked">The DNS is locked to %1$s. It stays this way until you unlock.</string>
     <string name="remaining">%1$dh %2$dm %3$ds</string>
     <string name="remaining_with_days">%1$dd %2$dh %3$dm %4$ds</string>
@@ -196,7 +195,7 @@
         \n\n<b>The short version</b>
         \nCommitment Lock has no internet access. It cannot send anything off your phone, and we never see your data.
         \n\n<b>What it keeps on your phone</b>
-        \n• Your lock settings: whether it is locked, how you unlock it, how many days you wait, whether USB debugging is turned off, whether app files are refused, and which DNS service you locked.
+        \n• Your lock settings: whether it is locked, how you unlock it, how many days you wait, whether USB debugging is turned off, whether app files are refused and for how long, and which DNS service you locked.
         \n• A scrambled code made from your password, called a hash, instead of the password itself. Someone who gets into the app\'s files could still work out a short password from it, so do not use a password you use anywhere else.
         \n• How long you have waited to unlock.
         \n• A random code for escape keys. It says nothing about you.
@@ -247,4 +246,14 @@
     <string name="transfer_in">Already using another app as device owner, like Andoff? In that app, choose Transfer ownership and paste the name below. Its rules are lifted once it hands over. Then finish setup here.</string>
     <string name="transfer_copy">Copy this app\'s name</string>
     <string name="command_setup" translatable="false">adb shell "pm grant neth.iecal.curbox.antiuninstall android.permission.WRITE_SECURE_SETTINGS; dpm set-device-owner neth.iecal.curbox.antiuninstall/.AdminReceiver"</string>
+    <plurals name="apk_locked_hours">
+        <item quantity="one">APK files are blocked. If you ask, you can install them after %d hour.</item>
+        <item quantity="other">APK files are blocked. If you ask, you can install them after %d hours.</item>
+    </plurals>
+    <string name="apk_hours_hint">Hours to wait before installing APK files</string>
+    <string name="apk_hours_invalid">Pick from 1 to %1$d hours.</string>
+    <string name="apk_ask">Ask to install APK files</string>
+    <string name="apk_cancel">Block APK files again</string>
+    <string name="apk_waiting">APK files can be installed in %1$s</string>
+    <string name="apk_open">APK files can be installed for %1$s more</string>
 </resources>

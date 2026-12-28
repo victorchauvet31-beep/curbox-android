@@ -75,6 +75,8 @@ class KeywordBlocker : BaseBlocker() {
         private const val TARGET_EVENTS_MASK =
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         private const val BLOCK_SUPPRESSION_MS = 5_000L
+        private const val MIN_SUPPRESSION_MS = 1_000L
+        private const val RETURN_LOOP_MS = 15_000L
         private const val REPLACEMENT_PAGE = "about:blank"
         private const val COOLDOWN_NOTIFICATION_ID = 1004
     }
@@ -116,6 +118,12 @@ class KeywordBlocker : BaseBlocker() {
     private val blockGuard = Any()
     private var lastBlockedTarget = ""
     private var blockSuppressedUntil = 0L
+    private var suppressedUrl = ""
+    /** The last page each browser showed that wasn't blocked, to go back to. */
+    private val lastAllowedUrls = ConcurrentHashMap<String, String>()
+    private var returnedUrl = ""
+    private var returnCount = 0
+    private var returnedAtMs = 0L
     private var suppressionRecheck: Job? = null
     @Volatile private var lastWebsiteObservation: WebsiteObservation? = null
 
@@ -248,6 +256,7 @@ class KeywordBlocker : BaseBlocker() {
     fun onWebsiteObserved(observation: WebsiteObservation?) {
         if (destroyed) return
         lastWebsiteObservation = observation
+        releaseSuppression(observation?.urlIdentifier)
         if (observation == null || !isTurnedOn) return
         evaluateAndBlock(observation.packageName, observation.urlIdentifier, observation.domain)
     }
@@ -255,7 +264,10 @@ class KeywordBlocker : BaseBlocker() {
     private fun evaluateAndBlock(packageName: String, urlIdentifier: String, domain: String) {
         if (destroyed) return
         val matched = findMatchingGroups(urlIdentifier)
-        if (matched.isEmpty()) return
+        if (matched.isEmpty()) {
+            rememberAllowed(packageName, urlIdentifier)
+            return
+        }
         val now = System.currentTimeMillis()
 
         val eligible = matched.filter { group ->
@@ -282,6 +294,8 @@ class KeywordBlocker : BaseBlocker() {
             }
         }
 
+        rememberAllowed(packageName, urlIdentifier)
+
         // None blocked → schedule the soonest re-check across the matched groups
         var soonest = 0L
         for (group in eligible) {
@@ -306,9 +320,41 @@ class KeywordBlocker : BaseBlocker() {
             false
         } else {
             lastBlockedTarget = target
+            suppressedUrl = urlIdentifier
             blockSuppressedUntil = now + BLOCK_SUPPRESSION_MS
             true
         }
+    }
+
+    // Once the browser has left the page, coming back to it is blocked at once.
+    private fun releaseSuppression(shownUrl: String?) = synchronized(blockGuard) {
+        val blockedAtMs = blockSuppressedUntil - BLOCK_SUPPRESSION_MS
+        if (shownUrl != suppressedUrl && System.currentTimeMillis() - blockedAtMs >= MIN_SUPPRESSION_MS) {
+            blockSuppressedUntil = 0L
+        }
+    }
+
+    private fun rememberAllowed(packageName: String, urlIdentifier: String) {
+        if (urlIdentifier.substringBefore('/').contains('.') && !urlIdentifier.contains(' ')) {
+            lastAllowedUrls[packageName] = urlIdentifier
+        }
+    }
+
+    /** The page to put in the place of [blockedUrl]: the one before it, or a blank one. */
+    private fun replacementFor(packageName: String, blockedUrl: String): String {
+        val previous = lastAllowedUrls[packageName] ?: return REPLACEMENT_PAGE
+        val now = System.currentTimeMillis()
+        val isBlockedNow = previous == blockedUrl || findMatchingGroups(previous).any { group ->
+            val window = group.config?.schedule?.activeWindow(now)
+            (cooldownGroupsList[group.id] ?: 0L) <= now && window != null &&
+                (group.warningScreenConfig.isOnOpenConfig || isUsageLimitExceeded(group, window))
+        }
+        if (isBlockedNow) return REPLACEMENT_PAGE
+        // A page that keeps sending the browser to a blocked one would go round forever.
+        returnCount = if (previous == returnedUrl && now - returnedAtMs < RETURN_LOOP_MS) returnCount + 1 else 0
+        returnedUrl = previous
+        returnedAtMs = now
+        return if (returnCount >= 2) REPLACEMENT_PAGE else previous
     }
 
     // Recheck after suppression so an early Back does not wait for another event.
@@ -330,12 +376,12 @@ class KeywordBlocker : BaseBlocker() {
         urlIdentifier: String,
         matchedGroupIds: List<String>
     ) {
-        Thread.sleep(250)
+        Thread.sleep(50)
         if (destroyed) return
         // Back can leave the tab on the blocked page, so leave it from the URL bar. The
         // browser stays open either way.
-        if (!replaceBlockedPage(packageName)) service.pressBack()
-        Thread.sleep(1000)
+        val target = replacementFor(packageName, urlIdentifier)
+        if (!replaceBlockedPage(packageName, target)) service.pressBack()
 
         val canContinue =
             group.showsScreenWhenBlocking && !group.warningScreenConfig.isWarningDialogHidden
@@ -352,12 +398,12 @@ class KeywordBlocker : BaseBlocker() {
                 }
             }
             service.startActivity(intent)
-        }, 300)
+        }, 100)
     }
 
-    private fun replaceBlockedPage(packageName: String): Boolean {
+    private fun replaceBlockedPage(packageName: String, target: String): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        if (findMatchingGroups(REPLACEMENT_PAGE).isNotEmpty()) return false
+        if (target == REPLACEMENT_PAGE && findMatchingGroups(target).isNotEmpty()) return false
         val urlBarId = URL_BAR_ID_LIST[packageName]?.displayUrlBarId ?: return false
         return runCatching {
             val root = service.rootInActiveWindow ?: return false
@@ -369,7 +415,7 @@ class KeywordBlocker : BaseBlocker() {
             val text = Bundle().apply {
                 putCharSequence(
                     AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                    REPLACEMENT_PAGE
+                    target
                 )
             }
             urlBar.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text) &&

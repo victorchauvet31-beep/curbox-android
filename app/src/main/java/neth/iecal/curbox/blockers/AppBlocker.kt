@@ -394,7 +394,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
 
                     try {
                         val config = group.config ?: return@forEach
-                        val groupPackages = group.selectedPackages.map(String::trim)
+                        // Blocking Curbox would leave no way to unlock anything, so it is skipped.
+                        val groupPackages = group.selectedPackages.map(String::trim) - service.packageName
                         // A group with only websites has nothing to block here. KeywordBlocker handles it.
                         if (groupPackages.isEmpty()) return@forEach
                         val entry = AppGroupEntry(
