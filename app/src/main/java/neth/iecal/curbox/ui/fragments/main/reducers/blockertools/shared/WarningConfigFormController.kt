@@ -82,11 +82,7 @@ internal class WarningConfigFormController(
             warningEffortOptions,
             displayOrder = listOf(
                 WarningUnlockSelectionMapper.QR_INDEX,
-                WarningUnlockSelectionMapper.TYPING_INDEX,
-                WarningUnlockSelectionMapper.INTENT_INDEX,
                 WarningUnlockSelectionMapper.NFC_INDEX,
-                WarningUnlockSelectionMapper.MATH_INDEX,
-                WarningUnlockSelectionMapper.FRIEND_INDEX,
                 WarningUnlockSelectionMapper.EXTERNAL_INDEX
             )
         ) {
@@ -107,7 +103,10 @@ internal class WarningConfigFormController(
             challengeChoices.select(selection.challengeIndex)
             when (selection.challengeIndex) {
                 WarningUnlockSelectionMapper.EFFORT_INDEX ->
-                    taskChoices.select(selection.secondaryIndex)
+                    // Tasks that are no longer offered keep working until another one is picked here.
+                    if (selection.secondaryIndex in offeredTasks) {
+                        taskChoices.select(selection.secondaryIndex)
+                    }
                 WarningUnlockSelectionMapper.NO_EFFORT_INDEX ->
                     timeChoices.select(selection.secondaryIndex)
             }
@@ -477,13 +476,10 @@ internal class WarningConfigFormController(
         val challengeIndex = selectedChallengeIndex()
         val secondaryIndex = selectedSecondaryIndex(challengeIndex)
         val isEffort = challengeIndex == WarningUnlockSelectionMapper.EFFORT_INDEX
-        val usesTimeChoice = challengeIndex == WarningUnlockSelectionMapper.NO_EFFORT_INDEX ||
-            (isEffort && WarningUnlockSelectionMapper.taskUsesTimeChoice(secondaryIndex))
-        val usesSharedTiming = usesTimeChoice &&
-            selectedTimeIndex() == WarningUnlockSelectionMapper.FIXED_TIME_INDEX
         binding.taskSection.isVisible = isEffort
-        binding.timeChoiceSection.isVisible = usesTimeChoice && !isOnEachOpenEnabled()
-        binding.timingContainer.isVisible = !isOnEachOpenEnabled() && usesSharedTiming
+        // The user picks how long each time they unlock, so there is no fixed time to set up.
+        binding.timeChoiceSection.isVisible = false
+        binding.timingContainer.isVisible = false
         binding.proceedDelayContainer.isVisible =
             challengeIndex != WarningUnlockSelectionMapper.NEVER_UNLOCK_INDEX &&
                 challengeIndex != -1
@@ -528,7 +524,7 @@ internal class WarningConfigFormController(
         return if (isOnEachOpenEnabled()) {
             WarningUnlockSelectionMapper.FIXED_TIME_INDEX
         } else {
-            timeChoices.selectedIndex
+            WarningUnlockSelectionMapper.CHOOSE_TIME_INDEX
         }
     }
 
@@ -616,6 +612,11 @@ internal class WarningConfigFormController(
     }
 
     private companion object {
+        val offeredTasks = listOf(
+            WarningUnlockSelectionMapper.QR_INDEX,
+            WarningUnlockSelectionMapper.NFC_INDEX,
+            WarningUnlockSelectionMapper.EXTERNAL_INDEX
+        )
         const val MINUTES_INDEX = 0
         const val HOURS_INDEX = 1
         const val DAYS_INDEX = 2

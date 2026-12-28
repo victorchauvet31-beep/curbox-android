@@ -37,10 +37,11 @@ import neth.iecal.curbox.R
 import neth.iecal.curbox.blockers.AppBlocker
 import neth.iecal.curbox.blockers.AppGroupOverlap
 import neth.iecal.curbox.data.models.AppGroup
-import neth.iecal.curbox.data.models.UnlockMethod
+import neth.iecal.curbox.data.models.BreakWait
+import neth.iecal.curbox.data.models.GroupBreak
+import neth.iecal.curbox.data.models.canBeUnlocked
+import neth.iecal.curbox.data.models.canSkipDelay
 import neth.iecal.curbox.data.models.appUnlockTargets
-import neth.iecal.curbox.data.models.hasUnlockCheck
-import neth.iecal.curbox.data.models.holdsWeakerChanges
 import neth.iecal.curbox.data.models.withUnlockRule
 import neth.iecal.curbox.data.models.hasWebsites
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
@@ -51,14 +52,16 @@ import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.appBlocker.AppB
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
 import neth.iecal.curbox.utils.AntiUninstallBridge
 import neth.iecal.curbox.utils.TemporaryDisableDialog
+import neth.iecal.curbox.utils.SettingsChangeDelayUtils
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.activeWindow
 import java.text.NumberFormat
 
 /**
  * The one way to open something for a while: a group, an app or a group's websites. An app is
- * opened in every group that holds it, apart from priority groups. "Now" shows the same warnings
- * as opening the app, one after another. "Later" asks for a break that waits for the change delay.
+ * opened in every group that holds it, apart from priority groups. A group with a delay is asked
+ * for ahead, or skips the delay with its NFC tag, QR code or goal. The others show the same
+ * warnings as opening the app.
  */
 class UnlockSheet : BottomSheetDialogFragment() {
 
@@ -85,7 +88,8 @@ class UnlockSheet : BottomSheetDialogFragment() {
         val blockers: List<AppGroup>,
         val status: Status,
         /** What a break would open, or null when one can't be asked for. */
-        val later: Map<String, List<String>>?
+        val later: Map<String, List<String>>?,
+        val delayMinutes: Int
     )
 
     private class WebsiteRow(val group: AppGroup, val status: Status)
@@ -109,9 +113,10 @@ class UnlockSheet : BottomSheetDialogFragment() {
     private var passedGroupIds = ArrayList<String>()
     private var shownGroupIds = ArrayList<String>()
 
-    /** True while a change delay or lock makes asking ahead mean a wait. */
-    private var isDelayed = false
+    /** True while "After I unlock" holds back anything that opens things up. */
     private var isHeldByLock = false
+    /** The turned on groups as saved, without the delay applied to their warning screens. */
+    private var savedGroups: List<AppGroup> = emptyList()
     private val gate = DisableWarningGate(this)
 
     private val warningLauncher = registerForActivityResult(
@@ -185,7 +190,7 @@ class UnlockSheet : BottomSheetDialogFragment() {
         // What the blockers enforce right now, never a change that is still waiting.
         val settings = DataStoreManager(context).settings.first()
         val isLocked = AntiUninstallBridge.isLocked(context)
-        isDelayed = settings.holdsWeakerChanges(isLocked)
+        savedGroups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs().filter { it.isActive }
         isHeldByLock = settings.settingsChangeDelayConfig2.isHeldByLock(isLocked)
         return settings.blockedAppGroups
             .upgradeLegacyAppGroupConfigs()
@@ -206,19 +211,17 @@ class UnlockSheet : BottomSheetDialogFragment() {
         val groups = loadGroups(context)
         val apps = withContext(Dispatchers.IO) { appRows(context.packageManager, groups) }
         val websites = groups
-            .filter { it.isBlocking && it.group.hasWebsites }
+            .filter { (it.isBlocking || it.group.delayMinutes > 0) && it.group.hasWebsites }
             .map { WebsiteRow(it.group, statusOf(listOf(it.group))) }
             .sortedBy { it.status != Status.BLOCKED }
-        // Turned on groups as saved, since a break doesn't need the unlock rule applied.
-        val openable = DataStoreManager(context).settings.first().blockedAppGroups
-            .filter { it.isActive && it.unlockMethod != UnlockMethod.NEVER }
+        val openable = savedGroups.filter { it.canBeUnlocked && it.selectedPackages.isNotEmpty() }
         return Rows(groups.isNotEmpty(), apps, websites, openable)
     }
 
     private fun appRows(packageManager: PackageManager, groups: List<GroupState>): List<AppRow> {
         val packages = groups
             // With a delay, an app can be asked for before anything blocks it.
-            .filter { it.isBlocking || isDelayed }
+            .filter { it.isBlocking || it.group.delayMinutes > 0 }
             .flatMap { state -> state.group.selectedPackages.map(String::trim) }
             .distinct()
         return packages.mapNotNull { packageName ->
@@ -229,16 +232,18 @@ class UnlockSheet : BottomSheetDialogFragment() {
                 return@mapNotNull null
             }
             val blockers = blockersOf(packageName, groups)
-            val targets = appUnlockTargets(groups.map { it.group }, packageName) { group ->
+            val targets = appUnlockTargets(savedGroups, packageName) { group ->
                 blockers.any { it.id == group.id }
             }
+            val delay = targets?.let { delayOf(it) } ?: 0
                         AppRow(
                 packageName,
                 packageManager.getApplicationLabel(info).toString(),
                 packageManager.getApplicationIcon(info),
                 blockers,
                 if (blockers.isEmpty()) Status.FREE else statusOf(blockers),
-                targets.takeIf { isDelayed }
+                targets.takeIf { delay > 0 || isHeldByLock },
+                delay
             )
         }.sortedWith(
             compareBy<AppRow> { it.status != Status.BLOCKED }
@@ -270,43 +275,41 @@ class UnlockSheet : BottomSheetDialogFragment() {
         binding.tvWebsitesHeader.isVisible = rows.websites.isNotEmpty()
 
         for (group in rows.groups) {
-            val needsDelay = group.unlockMethod == UnlockMethod.AFTER_DELAY && !isDelayed
-            val item = addRow(
-                binding.listGroups,
-                group.name,
-                getString(
-                    when {
-                        needsDelay -> R.string.unlock_needs_delay
-                        group.unlockMethod == UnlockMethod.AFTER_DELAY -> R.string.unlock_group_after_delay
-                        else -> R.string.unlock_group_whole
-                    }
-                ),
-                canUnlock = !needsDelay
-            ) { unlockGroup(group) }
+            val item = addRow(binding.listGroups, group.name, delayText(group.delayMinutes), canUnlock = true) {
+                unlockGroup(group)
+            }
             item.ivIcon.setImageResource(R.drawable.ic_app_blocker_aesthetic)
         }
         for (row in rows.apps) {
-            val canNow = row.status == Status.BLOCKED
+            val canNow = row.later == null && row.status == Status.BLOCKED
             val item = addRow(
                 binding.listApps,
                 row.label,
-                if (row.status == Status.FREE) getString(R.string.unlock_status_free)
-                else if (row.status == Status.NEVER && row.later != null) {
-                    getString(R.string.unlock_status_after_delay)
-                } else {
-                    statusText(row.status, row.blockers, isWebsite = false)
+                when {
+                    row.later != null -> delayText(row.delayMinutes)
+                    row.status == Status.FREE -> getString(R.string.unlock_status_free)
+                    else -> statusText(row.status, row.blockers, isWebsite = false)
                 },
                 canUnlock = canNow || row.later != null
-            ) { chooseForApp(row.packageName, canNow, row.later) }
+            ) {
+                val later = row.later
+                if (later == null) unlockApp(row.packageName) else openAfterDelay(later)
+            }
             item.ivIcon.setImageDrawable(row.icon)
         }
         for (row in rows.websites) {
+            val saved = savedGroups.find { it.id == row.group.id } ?: row.group
+            val isDelayed = saved.canBeUnlocked && (saved.delayMinutes > 0 || isHeldByLock)
             val item = addRow(
                 binding.listWebsites,
                 websiteSummary(row.group),
-                statusText(row.status, listOf(row.group), isWebsite = true),
-                canUnlock = row.status == Status.BLOCKED
-            ) { unlockWebsites(row.group) }
+                if (isDelayed) delayText(saved.delayMinutes)
+                else statusText(row.status, listOf(row.group), isWebsite = true),
+                canUnlock = isDelayed || row.status == Status.BLOCKED
+            ) {
+                if (isDelayed) openAfterDelay(mapOf(saved.id to listOf(GroupBreak.WEBSITES)))
+                else unlockWebsites(row.group)
+            }
             item.ivIcon.setImageResource(R.drawable.baseline_public_24)
             ImageViewCompat.setImageTintList(
                 item.ivIcon,
@@ -385,54 +388,65 @@ class UnlockSheet : BottomSheetDialogFragment() {
         return if (rest > 0) getString(R.string.unlock_and_more, text, rest) else text
     }
 
-    private fun chooseForApp(packageName: String, canNow: Boolean, later: Map<String, List<String>>?) {
-        choose(
-            onNow = { unlockApp(packageName) }.takeIf { canNow },
-            onLater = later?.let { targets -> { askDuration(targets, isImmediate = false) } }
-        )
-    }
+    private fun delayOf(targets: Map<String, List<String>>): Int =
+        savedGroups.filter { it.id in targets.keys }.maxOfOrNull { it.delayMinutes } ?: 0
+
+    private fun delayText(minutes: Int): String =
+        if (minutes <= 0) getString(R.string.unlock_row_now)
+        else getString(R.string.unlock_row_delay, formatMinutes(minutes))
+
+    private fun formatMinutes(minutes: Int): String =
+        SettingsChangeDelayUtils.formatWait(minutes * 60_000L)
 
     private fun unlockGroup(group: AppGroup) {
         val targets = mapOf(group.id to emptyList<String>())
-        // Passing the checks opens it at once: without a delay, or when it has a real check to pass.
-        val afterChecks = {
-            gate.launch(Constants.WARNING_SCREEN_MODE_APP_BLOCKER, group.id, group.warningScreenConfig) {
-                askDuration(targets, isImmediate = true)
-            }
+        if (group.delayMinutes > 0 || isHeldByLock) {
+            openAfterDelay(targets)
+        } else {
+            passWarnings(listOf(group)) { askDuration(targets, BreakWait.SKIPPED) }
         }
-        if (!isDelayed) {
-            afterChecks()
-            return
-        }
-        val warning = group.warningScreenConfig
-        val opensNow = group.unlockMethod == UnlockMethod.NOW && !isHeldByLock &&
-            !warning.isProceedDisabled && !warning.isWarningDialogHidden && warning.hasUnlockCheck
-        choose(
-            onNow = afterChecks.takeIf { opensNow },
-            onLater = { askDuration(targets, isImmediate = false) }
-        )
     }
 
-    private fun choose(onNow: (() -> Unit)?, onLater: (() -> Unit)?) {
-        if (onNow == null || onLater == null) {
-            (onNow ?: onLater)?.invoke()
+    /** Offers to ask ahead, or to skip the delay when every delayed group has a way to. */
+    private fun openAfterDelay(targets: Map<String, List<String>>) {
+        val groups = savedGroups.filter { it.id in targets.keys }
+        val delayed = groups.filter { it.delayMinutes > 0 }
+        val ask = { askDuration(targets, BreakWait.GROUP_DELAY) }
+        if (isHeldByLock || delayed.isEmpty() || !delayed.all { it.warningScreenConfig.canSkipDelay }) {
+            ask()
             return
         }
-        val options = arrayOf(getString(R.string.unlock_now_option), getString(R.string.unlock_later_option))
+        val skipMinutes = delayed.maxOf { it.skipDelayMinutes }
+        val options = arrayOf(
+            getString(R.string.unlock_wait_option, formatMinutes(delayOf(targets))),
+            if (skipMinutes <= 0) getString(R.string.unlock_skip_option)
+            else getString(R.string.unlock_skip_option_wait, formatMinutes(skipMinutes))
+        )
         MaterialAlertDialogBuilder(requireContext())
-            .setItems(options) { _, which -> if (which == 0) onNow() else onLater() }
+            .setItems(options) { _, which ->
+                if (which == 0) ask()
+                else passWarnings(groups) { askDuration(targets, BreakWait.SKIPPED) }
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun askDuration(targets: Map<String, List<String>>, isImmediate: Boolean) {
+    /** Shows each group's warning screen in turn, and calls [onPassed] after the last one. */
+    private fun passWarnings(groups: List<AppGroup>, onPassed: () -> Unit) {
+        val group = groups.firstOrNull() ?: return onPassed()
+        gate.launch(Constants.WARNING_SCREEN_MODE_APP_BLOCKER, group.id, group.warningScreenConfig) {
+            passWarnings(groups.drop(1), onPassed)
+        }
+    }
+
+    private fun askDuration(targets: Map<String, List<String>>, wait: BreakWait) {
         TemporaryDisableDialog.show(
             this,
             getString(R.string.unlock_duration_title),
             allowUntilEnabled = false
         ) { minutes ->
             viewLifecycleOwner.lifecycleScope.launch {
-                if (viewModel.requestBreaks(targets, minutes.toInt(), isImmediate)) {
+                if (viewModel.requestBreaks(targets, minutes.toInt(), wait)) {
                     finishUnlocking()
                 } else {
                     Toast.makeText(requireContext(), R.string.break_already, Toast.LENGTH_LONG).show()

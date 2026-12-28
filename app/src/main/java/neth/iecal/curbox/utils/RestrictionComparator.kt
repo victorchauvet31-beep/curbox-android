@@ -1,7 +1,8 @@
 package neth.iecal.curbox.utils
 
 import com.google.gson.Gson
-import neth.iecal.curbox.data.models.UnlockMethod
+import neth.iecal.curbox.data.models.canBeUnlocked
+import neth.iecal.curbox.data.models.canSkipDelay
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppBlockingType
 import neth.iecal.curbox.data.models.AppGroup
@@ -160,6 +161,20 @@ object RestrictionComparator {
         }
     }
 
+    /** With a delay, a new way to skip it, a new tag or a shorter wait makes the group weaker. */
+    private fun skippingSameOrHarder(o: AppGroup, n: AppGroup): Boolean {
+        val old = o.warningScreenConfig
+        val new = n.warningScreenConfig
+        if (!new.canSkipDelay || !n.canBeUnlocked) return true
+        return old.canSkipDelay && n.skipDelayMinutes >= o.skipDelayMinutes &&
+            (!new.isQrUnlockRequirementEnabled ||
+                old.isQrUnlockRequirementEnabled && old.qrKeys.keys.containsAll(new.qrKeys.keys)) &&
+            (!new.isNfcUnlockRequirementEnabled ||
+                old.isNfcUnlockRequirementEnabled && old.nfcKeys.keys.containsAll(new.nfcKeys.keys)) &&
+            (new.externalUnlockCondition == null ||
+                new.externalUnlockCondition == old.externalUnlockCondition)
+    }
+
     private fun appGroup(o: AppGroup, n: AppGroup): Boolean {
         if (!temporaryDisableSameOrShorter(o.isActive, o.temporarilyDisabledUntilMs,
                 n.isActive, n.temporarilyDisabledUntilMs)) return false
@@ -168,7 +183,8 @@ object RestrictionComparator {
         // A list never changes once saved, so the same ID means the same websites.
         if (!n.websiteLists.map { it.id }.containsAll(o.websiteLists.map { it.id })) return false
         if (o.autoAddNewApps && !n.autoAddNewApps) return false
-        if (UnlockMethod.strictness(n.unlockMethod) < UnlockMethod.strictness(o.unlockMethod)) return false
+        if (n.delayMinutes < o.delayMinutes) return false
+        if (o.delayMinutes > 0 && !skippingSameOrHarder(o, n)) return false
         if (o.isPriority && !n.isPriority) return false
         if (!warningConfig(o.warningScreenConfig, n.warningScreenConfig)) return false
         val oldConfig = o.config ?: return false

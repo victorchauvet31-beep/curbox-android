@@ -13,7 +13,9 @@ class GroupBreakTest {
     private val readyClock = clock + 120 * minute
     private val readyWall = wall + 120 * minute
 
-    private val group = AppGroup(id = "g", selectedPackages = listOf("video.app"), isActive = true)
+    private val group = AppGroup(
+        id = "g", selectedPackages = listOf("video.app"), isActive = true, delayMinutes = 120
+    )
     private val delayed = Settings(
         blockedAppGroups = listOf(group),
         settingsChangeDelayConfig2 = SettingsChangeDelayConfig(isEnabled = true, delayMinutes = 120)
@@ -34,7 +36,7 @@ class GroupBreakTest {
 
     @Test
     fun startsAtOnceWithoutADelay() {
-        val settings = Settings(blockedAppGroups = listOf(group)).ask()!!
+        val settings = Settings(blockedAppGroups = listOf(group.copy(delayMinutes = 0))).ask()!!
         assertTrue(settings.appBreaks.single().isRunning(clock, wall))
     }
 
@@ -97,12 +99,20 @@ class GroupBreakTest {
         assertEquals(setOf("g"), appUnlockTargets(groups, "video.app") { false }!!.keys)
         assertNull(appUnlockTargets(groups, "video.app") { it.id == "night" })
         assertEquals(setOf("night"), appUnlockTargets(listOf(night), "video.app") { true }!!.keys)
-        assertNull(appUnlockTargets(listOf(group, group.copy(id = "x", unlockMethod = UnlockMethod.NEVER)), "video.app") { false })
+        assertNull(appUnlockTargets(listOf(group, group.copy(id = "x", warningScreenConfig = AppBlockerWarningScreenConfig(isProceedDisabled = true))), "video.app") { false })
     }
 
     @Test
-    fun skippingTheWaitOnlyOpensForAShortWhile() {
-        val now = delayed.withBreaks("id", mapOf("g" to emptyList()), 1_000, clock, wall, false, isImmediate = true)!!
-        assertEquals(GroupBreak.MAX_IMMEDIATE_MINUTES, now.appBreaks.single().durationMinutes)
+    fun aGroupProofSkipsItsDelay() {
+        val tag = AppBlockerWarningScreenConfig(isNfcUnlockRequirementEnabled = true)
+        val tagged = delayed.copy(
+            blockedAppGroups = listOf(group.copy(delayMinutes = 120, skipDelayMinutes = 5, warningScreenConfig = tag))
+        )
+        val scanned = tagged.withBreaks(
+            "id", mapOf("g" to emptyList()), 60, clock, wall, false, BreakWait.SKIPPED
+        )!!
+        assertEquals(clock + 5 * 60_000L, scanned.appBreaks.single().readyAtMs)
+        val asked = tagged.withBreaks("id", mapOf("g" to emptyList()), 60, clock, wall, false)!!
+        assertEquals(clock + 120 * 60_000L, asked.appBreaks.single().readyAtMs)
     }
 }

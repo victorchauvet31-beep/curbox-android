@@ -95,7 +95,7 @@ class KeywordBlocker : BaseBlocker() {
         get() {
             val clockMs = waitClock.now().timeMs
             val wallMs = System.currentTimeMillis()
-            val off = appBreaks.filter { it.isWholeGroup && it.isRunning(clockMs, wallMs) }
+            val off = appBreaks.filter { (it.isWholeGroup || it.isWebsites) && it.isRunning(clockMs, wallMs) }
             return if (off.isEmpty()) loadedGroups
             else loadedGroups.filterNot { group -> off.any { it.groupId == group.id } }
         }

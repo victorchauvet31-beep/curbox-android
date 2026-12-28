@@ -13,12 +13,12 @@ const val MAX_PICKED_UNLOCK_MINUTES = 100
 //You can setup a custom message to appear here!
 data class AppBlockerWarningScreenConfig(
     @field:JsonAdapter(WarningMessagesAdapter::class)
-    val message: List<String> = listOf("Message 1", "Message 2"),
+    val message: List<String> = emptyList(),
     val timeInterval: Long = 120000L, // default cooldown period
     val isDynamicIntervalSettingAllowed: Boolean = false,
     val isProceedDisabled: Boolean = false,
     val isWarningDialogHidden: Boolean = false, // perform back/home action directly without showing warning screen
-    val proceedDelayInSecs: Int = 15,
+    val proceedDelayInSecs: Int = 0,
     val vibrateAndIncBrightness: Boolean = false,
     val proceedLimitEnabled: Boolean = false,
     val allowedProceeds: Int = 3,

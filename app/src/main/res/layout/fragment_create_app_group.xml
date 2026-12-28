@@ -152,35 +152,54 @@
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <RadioGroup
-                android:id="@+id/unlock_method"
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switch_delay"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:checkedButton="@+id/unlock_now">
+                android:text="@string/group_delay" />
 
-                <com.google.android.material.radiobutton.MaterialRadioButton
-                    android:id="@+id/unlock_now"
+            <LinearLayout
+                android:id="@+id/container_delay"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.textfield.TextInputLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="@string/unlock_method_now" />
+                    android:layout_marginTop="8dp"
+                    android:hint="@string/group_delay_length"
+                    app:helperText="@string/group_delay_desc"
+                    app:suffixText="@string/unit_minutes">
 
-                <com.google.android.material.radiobutton.MaterialRadioButton
-                    android:id="@+id/unlock_after_delay"
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/input_delay_minutes"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number"
+                        android:maxLength="4"
+                        android:text="60" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="@string/unlock_method_delay" />
+                    android:layout_marginTop="8dp"
+                    android:hint="@string/group_skip_delay_length"
+                    app:helperText="@string/group_skip_delay_desc"
+                    app:suffixText="@string/unit_minutes">
 
-                <com.google.android.material.radiobutton.MaterialRadioButton
-                    android:id="@+id/unlock_never"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
-                    android:text="@string/unlock_method_never" />
-
-            </RadioGroup>
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/input_skip_delay_minutes"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number"
+                        android:maxLength="4"
+                        android:text="0" />
+                </com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switch_priority"

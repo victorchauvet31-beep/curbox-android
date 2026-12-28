@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.startAfterWait
 import neth.iecal.curbox.utils.ViewUtils
 import androidx.appcompat.widget.PopupMenu
 import androidx.fragment.app.Fragment
@@ -30,7 +31,6 @@ import neth.iecal.curbox.Constants
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.AppGroup
 import neth.iecal.curbox.data.models.Settings
-import neth.iecal.curbox.data.models.UnlockMethod
 import neth.iecal.curbox.ui.activity.FragmentActivity
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
 import neth.iecal.curbox.ui.fragments.main.usage.SmartGroupsBottomSheet
@@ -45,6 +45,8 @@ import neth.iecal.curbox.utils.WaitingChange
 import neth.iecal.curbox.utils.scheduleConflictsWith
 
 class AppBlockerGroupsFragment : Fragment() {
+
+    private val startGate = DisableWarningGate(this)
 
     companion object {
         const val FRAGMENT_ID = "app_blocker_groups"
@@ -177,7 +179,9 @@ class AppBlockerGroupsFragment : Fragment() {
 
             if (running != null) {
                 val left = SettingsChangeDelayUtils.formatRemaining(requireContext(), running.remainingMs(clockMs, wallMs))
-                holder.tvRemaining.text = if (running.isWholeGroup) {
+                holder.tvRemaining.text = if (running.isWebsites) {
+                    getString(R.string.break_websites_back, left)
+                } else if (running.isWholeGroup) {
                     getString(R.string.break_group_back, left)
                 } else {
                     getString(R.string.break_apps_back, appNames(running.packages), left)
@@ -225,10 +229,16 @@ class AppBlockerGroupsFragment : Fragment() {
                 groupBreak,
                 state?.live ?: Settings(),
                 state?.isLocked == true,
-                groupBreak?.takeUnless { it.isWholeGroup }
-                    ?.let { getString(R.string.break_apps, appNames(it.packages)) }
-                    .orEmpty(),
-                onStart = { groupBreak?.let { viewModel.startBreak(it.batch) } },
+                when {
+                    groupBreak == null || groupBreak.isWholeGroup -> ""
+                    groupBreak.isWebsites -> getString(R.string.break_websites_of, group.name)
+                    else -> getString(R.string.break_apps, appNames(groupBreak.packages))
+                },
+                onStart = {
+                    groupBreak?.let { ready ->
+                        startGate.startAfterWait(listOf(group)) { viewModel.startBreak(ready.batch) }
+                    }
+                },
                 onCancel = { groupBreak?.let { viewModel.cancelBreak(it.batch) } },
                 onPassword = {
                     groupBreak?.let { waiting ->
@@ -296,8 +306,6 @@ class AppBlockerGroupsFragment : Fragment() {
         ) { minutes ->
             if (minutes == TemporaryDisableDialog.UNTIL_MANUALLY_ENABLED) {
                 viewModel.setGroupActive(group.id, false)
-            } else if (group.unlockMethod == UnlockMethod.NEVER) {
-                Toast.makeText(requireContext(), R.string.unlock_never_temporary, Toast.LENGTH_LONG).show()
             } else {
                 viewLifecycleOwner.lifecycleScope.launch {
                     if (!viewModel.requestBreak(group.id, emptyList(), minutes.toInt())) {

@@ -16,8 +16,10 @@ data class AppGroup(
     val autoAddNewApps: Boolean = false,
     // Advanced after every check, so an auto-added app the user removes stays removed.
     val autoAddCheckedUntilMs: Long = 0L,
-    /** How the group may be opened for a while, one of [UnlockMethod]. */
-    val unlockMethod: String = UnlockMethod.NOW,
+    /** Minutes to wait after asking to unlock the group. 0 means no delay. */
+    val delayMinutes: Int = 0,
+    /** Minutes to wait instead when the group's NFC tag, QR code or goal skips the delay. */
+    val skipDelayMinutes: Int = 0,
     /** An unlock asked for through another group does not open the apps of a priority group. */
     val isPriority: Boolean = false,
     // Kept only so settings written by older versions can be migrated.

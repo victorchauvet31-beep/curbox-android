@@ -38,6 +38,7 @@ import neth.iecal.curbox.data.models.SettingsChangeDelayPrefs
 import neth.iecal.curbox.data.models.holdsWeakerChanges
 import neth.iecal.curbox.data.models.startingBreaks
 import neth.iecal.curbox.data.models.withBreaks
+import neth.iecal.curbox.data.models.BreakWait
 import neth.iecal.curbox.data.models.withoutFinishedBreaks
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.data.models.keywordGroupsAsAppGroups
@@ -478,7 +479,7 @@ class DataStoreManager(private val context: Context) {
                     val kept = keepablePendingTimer(field, current, existingPending, proposed, isLocked)
                     // Held only by the lock, it starts the moment the lock opens
                     val appliesAt = kept?.appliesAtMs
-                        ?: if (timeGateActive) now + delayMinutes * 60_000L else now
+                        ?: if (timeGateActive) now + waitMinutes * 60_000L else now
                     val pending = PendingSettingsChange(
                         field = field.name,
                         newValueJson = newValueJson,
@@ -801,14 +802,14 @@ class DataStoreManager(private val context: Context) {
     suspend fun requestGroupBreaks(
         targets: Map<String, List<String>>,
         durationMinutes: Int,
-        isImmediate: Boolean = false
+        wait: BreakWait = BreakWait.GROUP_DELAY
     ): Boolean {
         var added = false
         settingsDataStore.updateData { current ->
             val clock = current.waitClock.now()
             val updated = current.withBreaks(
                 UUID.randomUUID().toString(), targets, durationMinutes, clock.timeMs,
-                System.currentTimeMillis(), AntiUninstallBridge.isLocked(context), isImmediate
+                System.currentTimeMillis(), AntiUninstallBridge.isLocked(context), wait
             )
             added = updated != null
             updated?.copy(waitClock = clock) ?: current
@@ -1027,7 +1028,11 @@ class DataStoreManager(private val context: Context) {
             val existingPending = delayConfig.pendingChanges.find { it.field == field.name }
             val isLocked = AntiUninstallBridge.isLocked(context)
             lockGated = delayConfig.isHeldByLock(isLocked)
-            val timeGateActive = delayConfig.isEnabled && delayConfig.delayMinutes > 0
+            val changeDelay = if (delayConfig.isEnabled) delayConfig.delayMinutes else 0
+            // A group with its own delay can't be weakened any sooner than it can be unlocked.
+            val waitMinutes = maxOf(changeDelay, weakenedGroupDelay(field, current, proposed))
+                .coerceIn(0, SettingsChangeDelayConfig.MAX_DELAY_MINUTES)
+            val timeGateActive = waitMinutes > 0
             val isGateOpen = !timeGateActive && !lockGated
             val clock = current.waitClock.now()
             if (!isGateOpen && existingPending != null && existingPending.newValueJson == newValueJson) {
@@ -1043,7 +1048,6 @@ class DataStoreManager(private val context: Context) {
                 ))
             } else {
                 val now = clock.timeMs
-                val delayMinutes = delayConfig.delayMinutes.coerceIn(0, SettingsChangeDelayConfig.MAX_DELAY_MINUTES)
                 val kept = keepablePendingTimer(field, current, existingPending, proposed, isLocked)
                 keptTimer = kept != null
                 restartedTimer = existingPending != null && kept == null
@@ -1068,6 +1072,14 @@ class DataStoreManager(private val context: Context) {
         schedulePendingChanges()
         // An edit that keeps the timer makes nothing new wait, so there is nothing to announce.
         waitMs?.takeIf { !keptTimer }?.let { notifyChangeDeferred(it, restartedTimer, lockGated) }
+    }
+
+    private fun weakenedGroupDelay(field: GatedSettingsField, current: Settings, proposed: Settings): Int {
+        if (field != GatedSettingsField.APP_GROUPS) return 0
+        return current.blockedAppGroups
+            .filter { it.delayMinutes > 0 }
+            .filterNot { RestrictionComparator.appGroups(listOf(it), proposed.blockedAppGroups) }
+            .maxOfOrNull { it.delayMinutes } ?: 0
     }
 
     /**

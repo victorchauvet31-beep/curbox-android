@@ -2321,4 +2321,16 @@
     <string name="unlock_duration_title">How long should it be open?</string>
     <string name="unlock_needs_delay">Turn on the change delay to unlock this group.</string>
     <string name="unlock_status_after_delay">Only after the delay</string>
+    <string name="group_delay">Delay before unlocking</string>
+    <string name="group_delay_length">Delay</string>
+    <string name="group_delay_desc">Making it shorter waits this long too.</string>
+    <string name="group_skip_delay_length">Delay with NFC, QR code or goal</string>
+    <string name="group_skip_delay_desc">Choose the tag, code or goal under Warning screen. 0 means no wait.</string>
+    <string name="break_websites_of">Websites of %1$s</string>
+    <string name="break_websites_back">Websites open for %1$s more</string>
+    <string name="unlock_wait_option">Wait %1$s</string>
+    <string name="unlock_skip_option">Use NFC, QR code or goal</string>
+    <string name="unlock_skip_option_wait">Use NFC, QR code or goal, then wait %1$s</string>
+    <string name="unlock_row_delay">Wait %1$s</string>
+    <string name="unlock_row_now">Right away</string>
 </resources>

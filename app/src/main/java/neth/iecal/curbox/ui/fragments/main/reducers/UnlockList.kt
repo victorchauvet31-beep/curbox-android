@@ -11,13 +11,19 @@ import kotlinx.coroutines.launch
 import neth.iecal.curbox.R
 import neth.iecal.curbox.blockers.AppBlocker
 import neth.iecal.curbox.data.models.GroupBreak
+import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
+import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.startAfterWait
 import neth.iecal.curbox.ui.views.WaitingChangeView
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.DelayPasswordDialog
 import neth.iecal.curbox.utils.LiveAndRequested
 
 /** The one place that lists every unlock that waits, is ready to start, or is running. */
-class UnlockList(private val fragment: Fragment, private val list: LinearLayout) {
+class UnlockList(
+    private val fragment: Fragment,
+    private val list: LinearLayout,
+    private val gate: DisableWarningGate
+) {
 
     private val dataStore = DataStoreManager(list.context)
 
@@ -46,7 +52,10 @@ class UnlockList(private val fragment: Fragment, private val list: LinearLayout)
                 state.live,
                 state.isLocked,
                 names(state, breaks),
-                onStart = { change { dataStore.startGroupBreak(first.batch) } },
+                onStart = {
+                    val groups = state.live.blockedAppGroups.filter { group -> breaks.any { it.groupId == group.id } }
+                    gate.startAfterWait(groups) { change { dataStore.startGroupBreak(first.batch) } }
+                },
                 onCancel = { change { dataStore.cancelGroupBreak(first.batch) } },
                 onPassword = {
                     DelayPasswordDialog.ask(fragment) { dataStore.skipWaitWithPassword(first.batch, it) }
@@ -63,10 +72,14 @@ class UnlockList(private val fragment: Fragment, private val list: LinearLayout)
             runCatching { manager.getApplicationLabel(manager.getApplicationInfo(pkg, 0)).toString() }
                 .getOrDefault(pkg)
         }
-        if (apps.isNotEmpty()) return apps.joinToString(", ")
-        return state.live.blockedAppGroups
+        val names = state.live.blockedAppGroups
             .filter { group -> breaks.any { it.groupId == group.id } }
             .joinToString(", ") { it.name }
+        return when {
+            breaks.any { it.isWebsites } -> list.context.getString(R.string.break_websites_of, names)
+            apps.isNotEmpty() -> apps.joinToString(", ")
+            else -> names
+        }
     }
 
     private fun change(write: suspend () -> Unit) {

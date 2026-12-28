@@ -10,6 +10,7 @@ import android.widget.ImageView
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
+import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
 import neth.iecal.curbox.BuildConfig
 import neth.iecal.curbox.R
 
@@ -23,6 +24,8 @@ import neth.iecal.curbox.ui.fragments.main.reducers.anti_stimulants.grayscale.Gr
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.appBlocker.AppBlockerGroupsFragment
 
 class ReducersFragment : Fragment() {
+
+    private val unlockGate = DisableWarningGate(this)
     private var bottomNav: View? = null
     private var bottomNavListener: View.OnLayoutChangeListener? = null
 
@@ -39,7 +42,7 @@ class ReducersFragment : Fragment() {
             ViewUtils.showHelpPopup(it, getString(R.string.help_reducers), "https://curbox.app/docs/reducers/overview/")
         }
 
-        UnlockList(this, view.findViewById(R.id.list_unlocks)).observe()
+        UnlockList(this, view.findViewById(R.id.list_unlocks), unlockGate).observe()
 
         val unlockButton = view.findViewById<ExtendedFloatingActionButton>(R.id.fab_unlock)
         unlockButton.setOnClickListener { UnlockSheet.show(childFragmentManager) }

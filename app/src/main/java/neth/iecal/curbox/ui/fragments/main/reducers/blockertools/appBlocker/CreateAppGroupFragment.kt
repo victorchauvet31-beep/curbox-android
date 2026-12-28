@@ -28,7 +28,8 @@ import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableW
 import neth.iecal.curbox.utils.scheduleConflictsWith
 import neth.iecal.curbox.ui.openScreenOver
 import neth.iecal.curbox.utils.TemporaryDisableDialog
-import neth.iecal.curbox.data.models.UnlockMethod
+import neth.iecal.curbox.data.models.SettingsChangeDelayConfig
+import androidx.core.view.isVisible
 import java.util.UUID
 
 class CreateAppGroupFragment : Fragment() {
@@ -71,6 +72,7 @@ class CreateAppGroupFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        binding.switchDelay.setOnCheckedChangeListener { _, isOn -> binding.containerDelay.isVisible = isOn }
 
         var isEditing = false
         val groupId = requireActivity().intent.getStringExtra("group_id") ?: arguments?.getString("group_id")
@@ -119,13 +121,12 @@ class CreateAppGroupFragment : Fragment() {
                             viewModel.currentUsageConfig = config.usage
                         }
                         viewModel.warningScrnConfig = group.warningScreenConfig
-                        binding.unlockMethod.check(
-                            when (group.unlockMethod) {
-                                UnlockMethod.AFTER_DELAY -> R.id.unlock_after_delay
-                                UnlockMethod.NEVER -> R.id.unlock_never
-                                else -> R.id.unlock_now
-                            }
-                        )
+                        binding.switchDelay.isChecked = group.delayMinutes > 0
+                        binding.containerDelay.isVisible = group.delayMinutes > 0
+                        if (group.delayMinutes > 0) {
+                            binding.inputDelayMinutes.setText(group.delayMinutes.toString())
+                        }
+                        binding.inputSkipDelayMinutes.setText(group.skipDelayMinutes.toString())
                         binding.switchPriority.isChecked = group.isPriority
                     }
                 }
@@ -202,11 +203,12 @@ class CreateAppGroupFragment : Fragment() {
             temporarilyDisabledUntilMs = targetExistingGroup?.temporarilyDisabledUntilMs ?: 0L,
             warningScreenConfig = viewModel.warningScrnConfig,
             autoAddNewApps = autoAddNewApps,
-            unlockMethod = when (binding.unlockMethod.checkedRadioButtonId) {
-                R.id.unlock_after_delay -> UnlockMethod.AFTER_DELAY
-                R.id.unlock_never -> UnlockMethod.NEVER
-                else -> UnlockMethod.NOW
+            delayMinutes = if (binding.switchDelay.isChecked) {
+                minutesOf(binding.inputDelayMinutes.text).coerceAtLeast(1)
+            } else {
+                0
             },
+            skipDelayMinutes = minutesOf(binding.inputSkipDelayMinutes.text),
             isPriority = binding.switchPriority.isChecked,
             autoAddCheckedUntilMs =
                 if (autoAddNewApps && targetExistingGroup?.autoAddNewApps == true) targetExistingGroup.autoAddCheckedUntilMs
@@ -354,4 +356,8 @@ class CreateAppGroupFragment : Fragment() {
             requireActivity().finish()
         }
     }
+
+    private fun minutesOf(text: CharSequence?): Int = (text?.toString()?.toLongOrNull() ?: 0L)
+        .coerceIn(0L, SettingsChangeDelayConfig.MAX_DELAY_MINUTES.toLong())
+        .toInt()
 }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import neth.iecal.curbox.data.models.BreakWait
 import neth.iecal.curbox.blockers.AppBlocker
 import neth.iecal.curbox.blockers.KeywordBlocker
 import kotlinx.coroutines.flow.SharingStarted
@@ -84,14 +85,15 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     private val _liveState = MutableStateFlow<LiveAndRequested?>(null)
     val liveState: StateFlow<LiveAndRequested?> = _liveState
 
+    /** Asked through a group's switch or by removing its apps, which is turning it off for a while. */
     suspend fun requestBreak(groupId: String, packages: List<String>, durationMinutes: Int): Boolean =
-        requestBreaks(mapOf(groupId to packages), durationMinutes)
+        requestBreaks(mapOf(groupId to packages), durationMinutes, BreakWait.TURN_OFF)
 
     suspend fun requestBreaks(
         targets: Map<String, List<String>>,
         durationMinutes: Int,
-        isImmediate: Boolean = false
-    ): Boolean = dataStoreManager.requestGroupBreaks(targets, durationMinutes, isImmediate).also {
+        wait: BreakWait
+    ): Boolean = dataStoreManager.requestGroupBreaks(targets, durationMinutes, wait).also {
         if (it) requestAppBlockerRefresh()
     }
 
