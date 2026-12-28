@@ -464,7 +464,9 @@ class DataStoreManager(private val context: Context) {
                 if (existingPending?.newValueJson == newValueJson) continue
 
                 val proposed = withFieldValue(updated, field, newValueJson) ?: continue
-                if ((!timeGateActive && !lockGated) ||
+                // A synced change can't weaken a group sooner than it can be unlocked either.
+                val groupDelay = weakenedGroupDelay(field, current, proposed)
+                if ((!timeGateActive && !lockGated && groupDelay <= 0) ||
                     RestrictionComparator.isSameOrStricter(field, current, proposed, isLocked)
                 ) {
                     updated = proposed.copy(
@@ -475,14 +477,15 @@ class DataStoreManager(private val context: Context) {
                     )
                 } else {
                     val now = updated.waitClock.timeMs
-                    val delayMinutes = delayConfig.delayMinutes.coerceIn(
+                    val changeDelay = if (delayConfig.isEnabled) delayConfig.delayMinutes else 0
+                    val waitMinutes = maxOf(changeDelay, groupDelay).coerceIn(
                         0,
                         SettingsChangeDelayConfig.MAX_DELAY_MINUTES,
                     )
                     val kept = keepablePendingTimer(field, current, existingPending, proposed, isLocked)
                     // Held only by the lock, it starts the moment the lock opens
                     val appliesAt = kept?.appliesAtMs
-                        ?: if (timeGateActive) now + waitMinutes * 60_000L else now
+                        ?: (now + waitMinutes * 60_000L)
                     val pending = PendingSettingsChange(
                         field = field.name,
                         newValueJson = newValueJson,
@@ -1061,7 +1064,7 @@ class DataStoreManager(private val context: Context) {
                 restartedTimer = existingPending != null && kept == null
                 // Held only by the lock, it starts the moment the lock opens
                 val appliesAtMs = kept?.appliesAtMs
-                    ?: if (timeGateActive) now + delayMinutes * 60_000L else now
+                    ?: (now + waitMinutes * 60_000L)
                 waitMs = appliesAtMs - now
                 val pending = PendingSettingsChange(
                     field = field.name,
