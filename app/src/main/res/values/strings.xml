@@ -1131,7 +1131,7 @@
     <string name="add_websites_and_keywords">Add websites and keywords</string>
     <string name="websites_and_keywords_count">Websites and keywords (%1$d)</string>
     <string name="websites_and_keywords_title">Websites and keywords</string>
-    <string name="websites_and_keywords_hint">Add a website like youtube.com. Time spent there counts toward this group\'s limit, together with its apps.\n\nWant to block a whole topic, like adult or gambling sites? Tap Get lists to find a ready list. Save it, then tap Import to add it here.</string>
+    <string name="websites_and_keywords_hint">Add a website like youtube.com, or *.youtube.com to include its other addresses. You can also pick a ready list. Connect Bare Browser from the menu of the groups screen.</string>
     <string name="please_select_at_least_one_app_or_website">Pick at least one app or website</string>
     <string name="group_no_usage_left">No time left in this schedule</string>
     <string name="group_usage_left">%1$s left in this schedule</string>
@@ -2339,4 +2339,22 @@
     <string name="site_blocked_stuck">You can\'t allow only this website. %1$s blocks it with a word, a pattern or an imported list.</string>
     <string name="site_blocked_done">This website is now allowed.</string>
     <string name="site_blocked_waiting">This change is waiting. You can see it in your app groups.</string>
+    <string name="websites_to_block">WEBSITES</string>
+    <string name="website_group_create_title">Create Website Group</string>
+    <string name="group_kind_title">What should this group block?</string>
+    <string name="group_kind_apps">Apps</string>
+    <string name="group_kind_websites">Websites</string>
+    <string name="group_details_websites_only">%1$d Websites</string>
+    <string name="website_content_page">Page</string>
+    <string name="website_content_videos">Videos</string>
+    <string name="website_content_media">Images and videos</string>
+    <string name="website_category_ads">Ads and malware</string>
+    <string name="website_category_adult">Adult</string>
+    <string name="website_category_gambling">Gambling</string>
+    <string name="website_category_social">Social</string>
+    <string name="website_category_fakenews">Fake news</string>
+    <string name="website_exception_row">Allowed: %1$s</string>
+    <string name="web_filter_connect">Connect Bare Browser</string>
+    <string name="web_filter_no_browser">Bare Browser is not installed.</string>
+    <string name="web_filter_connected">Bare Browser now blocks websites with your rules.</string>
 </resources>

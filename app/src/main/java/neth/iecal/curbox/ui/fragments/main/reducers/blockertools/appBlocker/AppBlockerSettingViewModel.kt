@@ -24,6 +24,8 @@ import neth.iecal.curbox.data.models.AppGroup
 import neth.iecal.curbox.data.models.AppTimeConfig
 import neth.iecal.curbox.data.models.AppUsageConfig
 import neth.iecal.curbox.data.models.WebsiteListRef
+import neth.iecal.curbox.data.models.WebsiteContent
+import neth.iecal.curbox.data.models.isWebsiteGroup
 import neth.iecal.curbox.utils.LiveAndRequested
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.GroupUsage
@@ -42,6 +44,9 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     // Kept here instead of in fragment arguments because website lists can be very large.
     var selectedKeywords: LinkedHashSet<String> = linkedSetOf()
     var allowsOnlyWebsites = false
+    var blockedContent = WebsiteContent.PAGE
+    var websiteCategories: LinkedHashSet<String> = linkedSetOf()
+    var websiteExceptions: LinkedHashSet<String> = linkedSetOf()
     var websiteLists: MutableList<WebsiteListRef> = mutableListOf()
 
     private val dataStoreManager = DataStoreManager(application)
@@ -53,7 +58,7 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
      * total of every app and website in the group, matching how the blockers compare it.
      */
     suspend fun getRemainingUsageMillis(group: AppGroup): Long? {
-        if (group.warningScreenConfig.isOnOpenConfig) return null
+        if (group.warningScreenConfig.isOnOpenConfig || group.isWebsiteGroup) return null
         val config = group.config ?: return null
         val window = config.schedule.activeWindow() ?: return null
 

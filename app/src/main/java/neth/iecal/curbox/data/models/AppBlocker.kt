@@ -26,6 +26,12 @@ data class AppGroup(
     val showInUnlock: Boolean = true,
     /** The websites listed are the only ones allowed, rather than the ones blocked. */
     val allowsOnlyWebsites: Boolean = false,
+    /** What happens on a listed website: one of [WebsiteContent]. */
+    val blockedContent: String = WebsiteContent.PAGE,
+    /** Ready made lists, one of [WebsiteContent.CATEGORIES] each. Only the browser extension has them. */
+    val websiteCategories: List<String> = listOf(),
+    /** Websites left open although one of the ready made lists holds them. */
+    val websiteExceptions: List<String> = listOf(),
     /** Whether blocking shows the warning screen. Without it, the app or page just closes. */
     val showsBlockScreen: Boolean = false,
     /** Until then on [Settings.waitClock], it blocks but can't be unlocked. 0 when it can. */
@@ -51,7 +57,8 @@ data class WebsiteListRef(
 /** Websites and keywords typed into the group plus those in its imported lists. */
 val AppGroup.websiteCount: Int get() = selectedKeywords.size + websiteLists.sumOf { it.count }
 
-val AppGroup.hasWebsites: Boolean get() = allowsOnlyWebsites || selectedKeywords.isNotEmpty() || websiteLists.isNotEmpty()
+val AppGroup.hasWebsites: Boolean get() = allowsOnlyWebsites || selectedKeywords.isNotEmpty() ||
+    websiteLists.isNotEmpty() || websiteCategories.isNotEmpty()
 
 enum class AppBlockingType{
     Usage, Timed, OnOpen

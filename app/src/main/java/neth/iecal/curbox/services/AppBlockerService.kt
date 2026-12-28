@@ -28,6 +28,7 @@ import neth.iecal.curbox.anti_stimulants.SipStretch
 import neth.iecal.curbox.blockers.AppBlocker
 import neth.iecal.curbox.blockers.FocusModeBlocker
 import neth.iecal.curbox.blockers.KeywordBlocker
+import neth.iecal.curbox.blockers.WebFilterSender
 import neth.iecal.curbox.blockers.ReelBlocker
 import neth.iecal.curbox.blockers.ReelScriptRunner
 import neth.iecal.curbox.blockers.uihider.NodePicker
@@ -51,6 +52,7 @@ class AppBlockerService : BaseBlockingService() {
     private val reelBlocker = ReelBlocker()
     private val reelScriptRunner = ReelScriptRunner()
     private var keywordBlocker = KeywordBlocker()
+    private val webFilterSender = WebFilterSender()
     private val uiHider = UiHider()
     private val nodePicker = NodePicker()
 
@@ -199,6 +201,7 @@ class AppBlockerService : BaseBlockingService() {
                         event.packageName?.toString()?.let(reelsCountTracker::lastPagerScrollAt)
                     )
                     keywordBlocker.checkIfUnsupportedBrowser(event)
+                    webFilterSender.onEvent(event)
                     if (BuildConfig.SUPPORTS_UI_HIDER) {
                         uiHider.doUiHiderCheck(event)
                     }
@@ -238,6 +241,7 @@ class AppBlockerService : BaseBlockingService() {
         reelBlocker.setupBlocker(this)
         reelScriptRunner.setup(this)
         keywordBlocker.setupBlocker(this)
+        webFilterSender.setup(this)
         grayScaleFilter.setup(this)
         if (BuildConfig.SUPPORTS_UI_HIDER) {
             uiHider.setupBlocker(this)
@@ -306,6 +310,7 @@ class AppBlockerService : BaseBlockingService() {
         cleanupFeature("reel blocker") { reelBlocker.removeReceivers() }
         cleanupFeature("app blocker") { appBlocker.onDestroy() }
         cleanupFeature("keyword blocker") { keywordBlocker.removeReceivers() }
+        cleanupFeature("web filter") { webFilterSender.onDestroy() }
         cleanupFeature("grayscale") { grayScaleFilter.unregisterReceivers() }
         if (BuildConfig.SUPPORTS_UI_HIDER) {
             cleanupFeature("UI hider") { uiHider.removeReceivers() }

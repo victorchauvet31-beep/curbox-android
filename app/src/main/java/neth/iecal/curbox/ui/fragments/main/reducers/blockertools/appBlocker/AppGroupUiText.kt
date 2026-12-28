@@ -7,13 +7,16 @@ import neth.iecal.curbox.data.models.AppGroup
 import neth.iecal.curbox.data.models.AppTimeConfig
 import neth.iecal.curbox.data.models.TimeInterval
 import neth.iecal.curbox.data.models.hasWebsites
+import neth.iecal.curbox.data.models.isWebsiteGroup
 import neth.iecal.curbox.data.models.websiteCount
 import neth.iecal.curbox.utils.AppGroupScheduleConflict
 import neth.iecal.curbox.utils.isAllDaySchedule
 import java.util.Calendar
 
 fun Context.appGroupDetails(group: AppGroup): String {
-    val contents = if (!group.hasWebsites) {
+    val contents = if (group.isWebsiteGroup) {
+        getString(R.string.group_details_websites_only, group.websiteCount + group.websiteCategories.size)
+    } else if (!group.hasWebsites) {
         getString(R.string.group_details_apps_only, group.selectedPackages.size)
     } else {
         getString(

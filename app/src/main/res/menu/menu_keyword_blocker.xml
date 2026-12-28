@@ -7,6 +7,10 @@
         android:checkable="true"
         app:showAsAction="never" />
     <item
+        android:id="@+id/menu_connect_browser"
+        android:title="@string/web_filter_connect"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/menu_help"
         android:title="@string/help"
         app:showAsAction="never" />

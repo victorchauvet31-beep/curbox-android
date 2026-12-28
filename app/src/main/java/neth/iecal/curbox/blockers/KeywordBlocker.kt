@@ -44,6 +44,7 @@ import neth.iecal.curbox.data.models.withUnlockRule
 import neth.iecal.curbox.data.models.showsScreenWhenBlocking
 import neth.iecal.curbox.data.models.changeDelayMinutes
 import neth.iecal.curbox.data.models.WaitClock
+import neth.iecal.curbox.data.models.WebsiteContent
 import neth.iecal.curbox.data.models.hasWebsites
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.hardcoded.URL_BAR_ID_LIST
@@ -58,6 +59,7 @@ import neth.iecal.curbox.utils.KeywordMatcher
 import neth.iecal.curbox.utils.TimerNotification
 import neth.iecal.curbox.utils.TimeTools
 import neth.iecal.curbox.utils.UsageStatsHelper
+import neth.iecal.curbox.utils.WebFilter
 import neth.iecal.curbox.utils.WebsiteLists
 import neth.iecal.curbox.utils.activeWindow
 import neth.iecal.curbox.utils.nextChangeAfter
@@ -152,6 +154,7 @@ class KeywordBlocker : BaseBlocker() {
         blockMode: FocusBlockMode
     ): Boolean {
         val date = TimeTools.getCurrentDate()
+        if (packageName == WebFilter.BROWSER && WebFilter.isPaired(service)) return false
         val latest = runBlocking(Dispatchers.IO) {
             AppDatabase.getInstance(service).websiteStatsDao()
                 .getStatsForPackage(date, packageName)
@@ -160,6 +163,7 @@ class KeywordBlocker : BaseBlocker() {
 
         if (latest.lastVisited < System.currentTimeMillis() - 5000) return false
         val urlIdentifier = latest.urlIdentifier.ifEmpty { return false }
+        if (urlIdentifier.startsWith(WebFilter.HOST)) return false
 
         if (blockMode == FocusBlockMode.BLOCK_ALL_EXCEPT_SELECTED && isInternalBrowserPage(urlIdentifier)) return false
 
@@ -261,8 +265,13 @@ class KeywordBlocker : BaseBlocker() {
         evaluateAndBlock(observation.packageName, observation.urlIdentifier, observation.domain)
     }
 
+    /** Bare Browser blocks by itself once its extension has answered. */
+    private fun isLeftToExtension(packageName: String, urlIdentifier: String): Boolean =
+        urlIdentifier.startsWith(WebFilter.HOST) ||
+            (packageName == WebFilter.BROWSER && WebFilter.isPaired(service))
+
     private fun evaluateAndBlock(packageName: String, urlIdentifier: String, domain: String) {
-        if (destroyed) return
+        if (destroyed || isLeftToExtension(packageName, urlIdentifier)) return
         val matched = findMatchingGroups(urlIdentifier)
         if (matched.isEmpty()) {
             rememberAllowed(packageName, urlIdentifier)
@@ -514,7 +523,11 @@ class KeywordBlocker : BaseBlocker() {
                 appBreaks = settings.appBreaks
                 waitClock = settings.waitClock
                 loadedGroups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs().map { it.withUnlockRule(settings.changeDelayMinutes) }
-                    .filter { it.isActive && it.hasWebsites }
+                    // Hiding images or videos, and the ready made lists, need the extension.
+                    .filter {
+                        it.isActive && it.hasWebsites && it.blockedContent == WebsiteContent.PAGE &&
+                            (it.allowsOnlyWebsites || it.selectedKeywords.isNotEmpty() || it.websiteLists.isNotEmpty())
+                    }
                 isTurnedOn = loadedGroups.isNotEmpty()
 
                 groupPatternMap = loadedGroups.associate { group ->

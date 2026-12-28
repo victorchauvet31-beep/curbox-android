@@ -27,8 +27,15 @@ object SiteAccess {
         val blocking = group.selectedKeywords.filter {
             KeywordMatcher.matchesPatterns(KeywordMatcher.compileKeywords(listOf(it)), urlIdentifier)
         }
-        if (blocking.isEmpty() || !blocking.all(::namesOneWebsite)) return null
-        return group.copy(selectedKeywords = group.selectedKeywords - blocking.toSet())
+        val hasReadyLists = group.websiteCategories.isNotEmpty()
+        if ((blocking.isEmpty() && !hasReadyLists) || !blocking.all(::namesOneWebsite)) return null
+        // Curbox doesn't hold the ready made lists, so the website is noted as an exception to them.
+        return group.copy(
+            selectedKeywords = group.selectedKeywords - blocking.toSet(),
+            websiteExceptions =
+                if (hasReadyLists) (group.websiteExceptions + "*.$site").distinct()
+                else group.websiteExceptions
+        )
     }
 
     /** True for entries like "youtube.com", "*.youtube.com" or "youtube.com/shorts". */

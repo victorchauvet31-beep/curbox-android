@@ -9,6 +9,7 @@ import neth.iecal.curbox.data.models.unlockDelayMinutes
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppBlockingType
 import neth.iecal.curbox.data.models.AppGroup
+import neth.iecal.curbox.data.models.WebsiteContent
 import neth.iecal.curbox.data.models.AppTimeConfig
 import neth.iecal.curbox.data.models.AppUsageConfig
 import neth.iecal.curbox.data.models.AutoDndGroup
@@ -177,6 +178,11 @@ object RestrictionComparator {
         if (!within.websiteLists.map { it.id }.containsAll(kept.websiteLists.map { it.id })) return false
         // The screen may offer a way back in.
         if (!o.showsBlockScreen && n.showsBlockScreen) return false
+        if (o.hasWebsites) {
+            if (WebsiteContent.strictness(n.blockedContent) < WebsiteContent.strictness(o.blockedContent)) return false
+            if (!n.websiteCategories.containsAll(o.websiteCategories)) return false
+            if (!o.websiteExceptions.containsAll(n.websiteExceptions)) return false
+        }
         if (o.autoAddNewApps && !n.autoAddNewApps) return false
         if (n.unlockDelayMinutes(changeDelay) < o.unlockDelayMinutes(changeDelay)) return false
         // Another task in the place of one may well be easier to pass.

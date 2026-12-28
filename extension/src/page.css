@@ -1,0 +1,12 @@
+/* The look of Curbox's own screens. Curbox sends the colors of the chosen theme with the rules. */
+@font-face { font-family: Inter; src: url(inter.ttf); }
+:root { --bg: #111318; --card: #1d2024; --text: #e2e2e9; --muted: #c4c6d0; --primary: #aac7ff; --on-primary: #0a305f; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+main { width: 100%; max-width: 420px; background: var(--card); border-radius: 28px; padding: 28px 24px; text-align: center; }
+h1 { margin: 0 0 8px; font-size: 22px; }
+p { margin: 8px 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.site { color: var(--text); font-size: 16px; overflow-wrap: anywhere; }
+.button { display: block; width: 100%; margin-top: 12px; padding: 14px; border: 0; border-radius: 16px; background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; text-decoration: none; }
+.button.quiet { background: transparent; color: var(--primary); }
+[hidden] { display: none !important; }

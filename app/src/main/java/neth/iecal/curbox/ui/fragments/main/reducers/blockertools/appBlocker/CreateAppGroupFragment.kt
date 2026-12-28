@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
@@ -23,6 +24,9 @@ import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppGroup
 import neth.iecal.curbox.data.models.AppGroupConfig
+import neth.iecal.curbox.data.models.AppUsageConfig
+import neth.iecal.curbox.data.models.WebsiteContent
+import neth.iecal.curbox.data.models.isWebsiteGroup
 import neth.iecal.curbox.data.models.GroupUnlockOptions
 import neth.iecal.curbox.databinding.FragmentCreateAppGroupBinding
 import neth.iecal.curbox.ui.activity.SelectAppsActivity
@@ -36,6 +40,8 @@ class CreateAppGroupFragment : Fragment() {
 
     companion object {
         const val FRAGMENT_ID = "create_app_group"
+        /** Set on a new group that blocks websites rather than apps. */
+        const val EXTRA_WEBSITES = "group_websites"
     }
 
     private var _binding: FragmentCreateAppGroupBinding? = null
@@ -61,6 +67,23 @@ class CreateAppGroupFragment : Fragment() {
     }
 
     private var isDeleting = false
+    private var isWebsiteKind = false
+
+    /** Apps and websites are blocked by separate groups. */
+    private fun showKind() {
+        binding.tvBlockedSection.setText(if (isWebsiteKind) R.string.websites_to_block else R.string.apps_to_block)
+        binding.btnSelectApps.isVisible = !isWebsiteKind
+        binding.btnSelectWebsites.isVisible = isWebsiteKind
+        // Time spent on a website can't be limited, since the browser blocks them by itself.
+        binding.btnConfigureUsage.isVisible = !isWebsiteKind
+        if (!isEditingGroup) {
+            binding.textView2.setText(
+                if (isWebsiteKind) R.string.website_group_create_title else R.string.create_app_group_title
+            )
+        }
+    }
+
+    private var isEditingGroup = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +92,11 @@ class CreateAppGroupFragment : Fragment() {
         if (groupId == null && savedInstanceState == null) {
             viewModel.unlockOptions = GroupUnlockOptions()
             viewModel.allowsOnlyWebsites = false
+            viewModel.blockedContent = WebsiteContent.PAGE
+            viewModel.websiteCategories = linkedSetOf()
+            viewModel.websiteExceptions = linkedSetOf()
+            viewModel.selectedKeywords = linkedSetOf()
+            viewModel.websiteLists = mutableListOf()
         }
     }
 
@@ -87,6 +115,9 @@ class CreateAppGroupFragment : Fragment() {
         val groupId = requireActivity().intent.getStringExtra("group_id") ?: arguments?.getString("group_id")
         val prefillPackage = requireActivity().intent.getStringExtra("prefill_package")
         binding.btnDeleteGroup.visibility = View.GONE
+        isWebsiteKind = requireActivity().intent.getBooleanExtra(EXTRA_WEBSITES, false)
+        isEditingGroup = groupId != null
+        showKind()
 
         if (groupId == null && !isPrefilled && prefillPackage != null) {
             isPrefilled = true
@@ -108,6 +139,11 @@ class CreateAppGroupFragment : Fragment() {
                         viewModel.selectedKeywords = group.selectedKeywords.toCollection(LinkedHashSet())
                         viewModel.websiteLists = group.websiteLists.toMutableList()
                         viewModel.allowsOnlyWebsites = group.allowsOnlyWebsites
+                        viewModel.blockedContent = group.blockedContent
+                        viewModel.websiteCategories = LinkedHashSet(group.websiteCategories)
+                        viewModel.websiteExceptions = LinkedHashSet(group.websiteExceptions)
+                        isWebsiteKind = group.isWebsiteGroup
+                        showKind()
                         updateWebsitesButton()
 
                         binding.btnDeleteGroup.visibility = View.VISIBLE
@@ -151,7 +187,7 @@ class CreateAppGroupFragment : Fragment() {
                 viewModel.warningScrnConfig, 
                 "result_warning_config",
                 isNew = groupId == null,
-                supportsOnEachOpen = true,
+                supportsOnEachOpen = !isWebsiteKind,
                 groupOptions = viewModel.unlockOptions
             )
             parentFragmentManager.openScreenOver(this, configFragment)
@@ -180,9 +216,13 @@ class CreateAppGroupFragment : Fragment() {
             return
         }
 
-        if (selectedApps.isEmpty() && !autoAddNewApps && viewModel.selectedKeywords.isEmpty() &&
-            viewModel.websiteLists.isEmpty() && !viewModel.allowsOnlyWebsites
-        ) {
+        val isEmpty = if (isWebsiteKind) {
+            viewModel.selectedKeywords.isEmpty() && viewModel.websiteLists.isEmpty() &&
+                !viewModel.allowsOnlyWebsites && viewModel.websiteCategories.isEmpty()
+        } else {
+            selectedApps.isEmpty() && !autoAddNewApps
+        }
+        if (isEmpty) {
             Toast.makeText(requireContext(), getString(R.string.please_select_at_least_one_app_or_website), Toast.LENGTH_SHORT).show()
             return
         }
@@ -201,25 +241,30 @@ class CreateAppGroupFragment : Fragment() {
         val newGroup = AppGroup(
             id = newGroupId,
             name = name,
-            selectedPackages = selectedApps.toList(),
-            selectedKeywords = viewModel.selectedKeywords.toList(),
-            websiteLists = viewModel.websiteLists.toList(),
+            selectedPackages = if (isWebsiteKind) emptyList() else selectedApps.toList(),
+            selectedKeywords = if (isWebsiteKind) viewModel.selectedKeywords.toList() else emptyList(),
+            websiteLists = if (isWebsiteKind) viewModel.websiteLists.toList() else emptyList(),
+            blockedContent = viewModel.blockedContent,
+            websiteCategories = if (isWebsiteKind) viewModel.websiteCategories.toList() else emptyList(),
+            websiteExceptions = if (isWebsiteKind) viewModel.websiteExceptions.toList() else emptyList(),
             config = AppGroupConfig(
                 schedule = viewModel.currentTimeConfig,
-                usage = viewModel.currentUsageConfig
+                usage = if (isWebsiteKind) AppUsageConfig(uniformLimit = 0) else viewModel.currentUsageConfig
             ),
             isActive =
                 if (isEditingRecord && targetExistingGroup != null) targetExistingGroup.isActive
                 else true,
             temporarilyDisabledUntilMs = targetExistingGroup?.temporarilyDisabledUntilMs ?: 0L,
-            warningScreenConfig = viewModel.warningScrnConfig,
-            autoAddNewApps = autoAddNewApps,
+            warningScreenConfig =
+                if (isWebsiteKind) viewModel.warningScrnConfig.copy(isOnOpenConfig = false)
+                else viewModel.warningScrnConfig,
+            autoAddNewApps = autoAddNewApps && !isWebsiteKind,
             hasCustomDelay = viewModel.unlockOptions.hasCustomDelay,
             delayMinutes = viewModel.unlockOptions.delayMinutes,
             isPriority = viewModel.unlockOptions.isPriority,
             showInUnlock = viewModel.unlockOptions.showInUnlock,
             showsBlockScreen = viewModel.unlockOptions.showsBlockScreen,
-            allowsOnlyWebsites = viewModel.allowsOnlyWebsites,
+            allowsOnlyWebsites = isWebsiteKind && viewModel.allowsOnlyWebsites,
             autoAddCheckedUntilMs =
                 if (autoAddNewApps && targetExistingGroup?.autoAddNewApps == true) targetExistingGroup.autoAddCheckedUntilMs
                 else System.currentTimeMillis()
@@ -328,7 +373,8 @@ class CreateAppGroupFragment : Fragment() {
     }
 
     private fun updateWebsitesButton() {
-        val count = viewModel.selectedKeywords.size + viewModel.websiteLists.sumOf { it.count }
+        val count = viewModel.selectedKeywords.size + viewModel.websiteLists.sumOf { it.count } +
+            viewModel.websiteCategories.size
         binding.btnSelectWebsites.text = if (count == 0) {
             getString(R.string.add_websites_and_keywords)
         } else {

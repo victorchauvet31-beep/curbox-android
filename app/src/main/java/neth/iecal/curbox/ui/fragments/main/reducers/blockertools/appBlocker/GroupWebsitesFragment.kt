@@ -12,6 +12,7 @@ import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
@@ -21,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import neth.iecal.curbox.R
+import neth.iecal.curbox.data.models.WebsiteContent
 import neth.iecal.curbox.data.models.WebsiteListRef
 import neth.iecal.curbox.databinding.FragmentGroupWebsitesBinding
 import neth.iecal.curbox.utils.KeywordFileCodec
@@ -66,7 +68,34 @@ class GroupWebsitesFragment : Fragment() {
             if (viewModel.allowsOnlyWebsites) R.id.mode_allow else R.id.mode_block
         )
         binding.websiteMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) viewModel.allowsOnlyWebsites = checkedId == R.id.mode_allow
+            if (!isChecked) return@addOnButtonCheckedListener
+            viewModel.allowsOnlyWebsites = checkedId == R.id.mode_allow
+            binding.websiteCategories.isVisible = !viewModel.allowsOnlyWebsites
+        }
+
+        val contents = mapOf(
+            R.id.content_page to WebsiteContent.PAGE,
+            R.id.content_videos to WebsiteContent.VIDEOS,
+            R.id.content_media to WebsiteContent.MEDIA
+        )
+        binding.websiteContent.check(
+            contents.entries.firstOrNull { it.value == viewModel.blockedContent }?.key ?: R.id.content_page
+        )
+        binding.websiteContent.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) viewModel.blockedContent = contents[checkedId] ?: WebsiteContent.PAGE
+        }
+
+        // Ready made lists only make sense among blocked websites.
+        binding.websiteCategories.isVisible = !viewModel.allowsOnlyWebsites
+        listOf(
+            binding.categoryAds, binding.categoryAdult, binding.categoryGambling,
+            binding.categorySocial, binding.categoryFakenews
+        ).zip(WebsiteContent.CATEGORIES).forEach { (chip, category) ->
+            chip.isChecked = category in viewModel.websiteCategories
+            chip.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) viewModel.websiteCategories.add(category)
+                else viewModel.websiteCategories.remove(category)
+            }
         }
 
         binding.btnAddKeyword.setOnClickListener { addTypedKeyword() }
@@ -119,7 +148,7 @@ class GroupWebsitesFragment : Fragment() {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: kotlin.Exception) {
                 Toast.makeText(requireContext(), R.string.keyword_import_failed, Toast.LENGTH_SHORT).show()
             }
         }
@@ -148,7 +177,7 @@ class GroupWebsitesFragment : Fragment() {
                 Toast.makeText(requireContext(), R.string.keyword_export_success, Toast.LENGTH_SHORT).show()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: kotlin.Exception) {
                 Toast.makeText(requireContext(), R.string.keyword_export_failed, Toast.LENGTH_SHORT).show()
             }
         }
@@ -156,13 +185,15 @@ class GroupWebsitesFragment : Fragment() {
 
     private fun updateKeywordsList() {
         keywordAdapter.submitList(
-            viewModel.websiteLists.map(Row::ImportedList) + viewModel.selectedKeywords.map(Row::Keyword)
+            viewModel.websiteLists.map(Row::ImportedList) + viewModel.selectedKeywords.map(Row::Keyword) +
+                viewModel.websiteExceptions.map(Row::Exception)
         )
     }
 
     private sealed interface Row {
         data class ImportedList(val list: WebsiteListRef) : Row
         data class Keyword(val keyword: String) : Row
+        data class Exception(val website: String) : Row
     }
 
     private inner class KeywordAdapter : RecyclerView.Adapter<KeywordAdapter.ViewHolder>() {
@@ -192,6 +223,7 @@ class GroupWebsitesFragment : Fragment() {
                     NumberFormat.getIntegerInstance().format(row.list.count)
                 )
                 is Row.Keyword -> row.keyword
+                is Row.Exception -> getString(R.string.website_exception_row, row.website)
             }
             holder.btnRemove.setOnClickListener {
                 val currentPos = holder.adapterPosition
@@ -199,6 +231,7 @@ class GroupWebsitesFragment : Fragment() {
                     when (val row = items[currentPos]) {
                         is Row.ImportedList -> viewModel.websiteLists.remove(row.list)
                         is Row.Keyword -> viewModel.selectedKeywords.remove(row.keyword)
+                        is Row.Exception -> viewModel.websiteExceptions.remove(row.website)
                     }
                     updateKeywordsList()
                 }

@@ -41,6 +41,7 @@ import neth.iecal.curbox.utils.ListedGroup
 import neth.iecal.curbox.utils.SettingsChangeDelayUtils
 import neth.iecal.curbox.utils.TimeTools
 import neth.iecal.curbox.utils.TemporaryDisableDialog
+import neth.iecal.curbox.utils.WebFilter
 import neth.iecal.curbox.utils.WaitingChange
 import neth.iecal.curbox.utils.scheduleConflictsWith
 
@@ -331,6 +332,10 @@ class AppBlockerGroupsFragment : Fragment() {
         popup.menu.findItem(R.id.menu_block_unsupported_browsers).isChecked =
             viewModel.blockUnsupportedBrowsers.value
         popup.setOnMenuItemClickListener { item ->
+            if (item.itemId == R.id.menu_connect_browser) {
+                connectBrowser()
+                return@setOnMenuItemClickListener true
+            }
             if (item.itemId != R.id.menu_block_unsupported_browsers) return@setOnMenuItemClickListener false
             viewModel.setBlockUnsupportedBrowsers(!item.isChecked)
             true
@@ -339,10 +344,27 @@ class AppBlockerGroupsFragment : Fragment() {
     }
 
     private fun openCreateGroup() {
-        val intent = Intent(requireContext(), FragmentActivity::class.java).apply {
-            putExtra("fragment", CreateAppGroupFragment.FRAGMENT_ID)
+        val kinds = arrayOf(getString(R.string.group_kind_apps), getString(R.string.group_kind_websites))
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.group_kind_title)
+            .setItems(kinds) { _, which ->
+                startActivity(Intent(requireContext(), FragmentActivity::class.java).apply {
+                    putExtra("fragment", CreateAppGroupFragment.FRAGMENT_ID)
+                    putExtra(CreateAppGroupFragment.EXTRA_WEBSITES, which == 1)
+                })
+            }
+            .show()
+    }
+
+    private fun connectBrowser() {
+        WebFilter.enable(requireContext())
+        val open = requireContext().packageManager.getLaunchIntentForPackage(WebFilter.BROWSER)
+        if (open == null) {
+            Toast.makeText(requireContext(), R.string.web_filter_no_browser, Toast.LENGTH_LONG).show()
+            return
         }
-        startActivity(intent)
+        // The rules are sent as soon as the accessibility service sees the browser.
+        startActivity(open)
     }
 
     private fun openGroup(groupId: String) {
