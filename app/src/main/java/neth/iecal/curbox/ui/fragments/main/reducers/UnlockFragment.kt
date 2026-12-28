@@ -3,6 +3,10 @@ package neth.iecal.curbox.ui.fragments.main.reducers
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -67,7 +71,7 @@ class UnlockFragment : Fragment() {
     )
 
     private class Rows(
-        val groups: List<AppGroup>,
+        val groups: List<Pair<AppGroup, Drawable?>>,
         val apps: List<AppRow>
     )
 
@@ -155,9 +159,11 @@ class UnlockFragment : Fragment() {
             .map { it.id }
             .toSet()
         val apps = withContext(Dispatchers.IO) { appRows(context.packageManager, blocking) }
+        val icons = apps.associate { it.packageName to it.icon }
         val openable = activeGroups.filter { it.canBeUnlocked }
         return Rows(
-            openable.filter { it.showInUnlock && (it.selectedPackages.isNotEmpty() || it.hasWebsites) },
+            openable.filter { it.showInUnlock && (it.selectedPackages.isNotEmpty() || it.hasWebsites) }
+                .map { it to groupIcon(it, icons) },
             apps
         )
     }
@@ -187,6 +193,40 @@ class UnlockFragment : Fragment() {
         )
     }
 
+    /**
+     * The group's first three apps and how many more there are, in the space of one icon. Null
+     * for a group with no installed app.
+     */
+    private fun groupIcon(group: AppGroup, icons: Map<String, Drawable>): Drawable? {
+        val apps = group.selectedPackages.map(String::trim).distinct().mapNotNull(icons::get)
+        if (apps.size <= 1) return apps.firstOrNull()
+        val size = (40 * resources.displayMetrics.density).toInt()
+        val cell = size / 2
+        val gap = cell / 12
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        apps.take(3).forEachIndexed { index, icon ->
+            val left = index % 2 * cell
+            val top = index / 2 * cell
+            // The same drawable is on the app's own row, so draw a copy of it.
+            val copy = icon.constantState?.newDrawable()?.mutate() ?: icon
+            copy.setBounds(left + gap, top + gap, left + cell - gap, top + cell - gap)
+            copy.draw(canvas)
+        }
+        if (apps.size > 3) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                textSize = cell * 0.55f
+                color = MaterialColors.getColor(
+                    binding.root, com.google.android.material.R.attr.colorOnSurfaceVariant
+                )
+            }
+            val baseline = cell * 1.5f - (paint.ascent() + paint.descent()) / 2
+            canvas.drawText("+${apps.size - 3}", cell * 1.5f, baseline, paint)
+        }
+        return BitmapDrawable(resources, bitmap)
+    }
+
     private fun refusalText(packageName: String, blocking: Set<String>): String {
         val holding = activeGroups.filter { group -> group.selectedPackages.any { it.trim() == packageName } }
         holding.find { !it.canBeUnlocked }?.let { return getString(R.string.unlock_row_never, it.name) }
@@ -205,11 +245,12 @@ class UnlockFragment : Fragment() {
         binding.listGroups.removeAllViews()
         binding.listApps.removeAllViews()
 
-        for (group in rows.groups) {
+        for ((group, icon) in rows.groups) {
             val item = addRow(binding.listGroups, group.name, groupText(group), canUnlock = group.unlockableAtMs <= clockMs) {
                 unlockGroup(group)
             }
-            item.ivIcon.setImageResource(R.drawable.ic_app_blocker_aesthetic)
+            if (icon != null) item.ivIcon.setImageDrawable(icon)
+            else item.ivIcon.setImageResource(R.drawable.ic_app_blocker_aesthetic)
         }
         for (row in rows.apps) {
             val item = addRow(binding.listApps, row.label, row.status, canUnlock = row.targets != null) {

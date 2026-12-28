@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AllowedWebsitesTest {
-    private val allowed = KeywordMatcher.compileKeywords(listOf("wikipedia.org")).asAllowList()
+    private val allowed = KeywordMatcher.compileKeywords(listOf("*.wikipedia.org", "example.org")).asAllowList()
     private fun isBlocked(url: String) = KeywordMatcher.matchesPatterns(allowed, url)
 
     @Test fun listedWebsitesAndTheirSubdomainsStayOpen() {
@@ -14,6 +14,9 @@ class AllowedWebsitesTest {
         assertTrue(isBlocked("youtube.com"))
         assertTrue(isBlocked("notwikipedia.org"))
         assertTrue(isBlocked("youtube.com/?q=wikipedia.org"))
+        assertTrue(isBlocked("youtube.com?x=.wikipedia.org"))
+        assertFalse(isBlocked("example.org/page"))
+        assertTrue(isBlocked("fr.example.org"))
     }
 
     @Test fun searchPagesAndBrowserPagesStayOpen() {

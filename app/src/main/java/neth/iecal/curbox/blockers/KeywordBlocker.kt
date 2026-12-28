@@ -49,7 +49,7 @@ import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.hardcoded.URL_BAR_ID_LIST
 import neth.iecal.curbox.services.BaseBlockingService
 import neth.iecal.curbox.trackers.WebsiteObservation
-import neth.iecal.curbox.ui.activity.WarningActivity
+import neth.iecal.curbox.ui.activity.SiteBlockedActivity
 import neth.iecal.curbox.utils.AccessibilityHelper
 import neth.iecal.curbox.utils.CompiledKeywords
 import neth.iecal.curbox.utils.ActiveTimeGroupWindow
@@ -276,7 +276,8 @@ class KeywordBlocker : BaseBlocker() {
                     return
                 }
                 service.blockLog.record(BlockEventEntity.SOURCE_WEBSITE, packageName, domain)
-                handleBlocking(group, packageName)
+                // Allowing the website has to change every group that lists it, not just this one.
+                handleBlocking(group, packageName, urlIdentifier, matched.map { it.id })
                 return
             }
         }
@@ -323,26 +324,32 @@ class KeywordBlocker : BaseBlocker() {
     private fun blockTarget(packageName: String, urlIdentifier: String, groupId: String): String =
         "$groupId\u0000$packageName\u0000$urlIdentifier"
 
-    private fun handleBlocking(group: AppGroup, packageName: String) {
+    private fun handleBlocking(
+        group: AppGroup,
+        packageName: String,
+        urlIdentifier: String,
+        matchedGroupIds: List<String>
+    ) {
         Thread.sleep(250)
         if (destroyed) return
-        // Back + Home can leave the tab on the blocked page, so leave it from the URL bar.
-        if (!replaceBlockedPage(packageName)) {
-            service.pressBack()
-            service.pressHome()
-        }
+        // Back can leave the tab on the blocked page, so leave it from the URL bar. The
+        // browser stays open either way.
+        if (!replaceBlockedPage(packageName)) service.pressBack()
         Thread.sleep(1000)
 
-        if (!group.showsScreenWhenBlocking || group.warningScreenConfig.isWarningDialogHidden) return
-
+        val canContinue =
+            group.showsScreenWhenBlocking && !group.warningScreenConfig.isWarningDialogHidden
         Handler(Looper.getMainLooper()).postDelayed({
             if (destroyed) return@postDelayed
-            val intent = Intent(service, WarningActivity::class.java).apply {
+            val intent = Intent(service, SiteBlockedActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or
                     Intent.FLAG_ACTIVITY_NO_ANIMATION
-                putExtra("mode", Constants.WARNING_SCREEN_MODE_KEYWORD_BLOCKER)
-                putExtra("result_id", group.id)
-                putExtra("warning_config", Gson().toJson(group.warningScreenConfig))
+                putExtra(SiteBlockedActivity.EXTRA_URL, urlIdentifier)
+                putExtra(SiteBlockedActivity.EXTRA_GROUP_IDS, matchedGroupIds.toTypedArray())
+                if (canContinue) {
+                    putExtra("result_id", group.id)
+                    putExtra("warning_config", Gson().toJson(group.warningScreenConfig))
+                }
             }
             service.startActivity(intent)
         }, 300)

@@ -2328,5 +2328,15 @@
     <string name="websites_mode_block">Block these</string>
     <string name="websites_mode_allow">Allow only these</string>
     <string name="group_block_screen">Show a screen after blocking</string>
-    <string name="group_block_screen_desc">If this is off, the app or page just closes. Groups that show every time always show it.</string>
+    <string name="group_block_screen_desc">If this is off, blocked apps just close. A blocked website always shows a short screen, and this adds a way to continue from it. Groups that show every time always have it.</string>
+    <string name="site_blocked_title">This website is blocked</string>
+    <string name="site_blocked_by">Blocked by %1$s</string>
+    <string name="site_blocked_back">Go back</string>
+    <string name="site_blocked_add">Add to allowed websites</string>
+    <string name="site_blocked_remove">Remove from blocked websites</string>
+    <string name="site_blocked_allow">Allow this website</string>
+    <string name="site_blocked_continue">Continue</string>
+    <string name="site_blocked_stuck">You can\'t allow only this website. %1$s blocks it with a word, a pattern or an imported list.</string>
+    <string name="site_blocked_done">This website is now allowed.</string>
+    <string name="site_blocked_waiting">This change is waiting. You can see it in your app groups.</string>
 </resources>

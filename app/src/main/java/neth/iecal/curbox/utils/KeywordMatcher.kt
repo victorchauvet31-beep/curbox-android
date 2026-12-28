@@ -96,7 +96,7 @@ object KeywordMatcher {
             }
         }
         val prefix = when {
-            optionalSubdomain -> "^(?:[^/]+\\.)?"
+            optionalSubdomain -> "^(?:[^/?#]+\\.)?"
             pattern.startsWith("/") -> "^[^/]+"
             pattern.substringBefore('/').contains('.') -> "^"
             else -> ""
@@ -171,12 +171,7 @@ object KeywordMatcher {
         val host = url.substring(0, hostEnd)
         // Without a dot it is not a website, such as the browser's new tab page.
         if (!host.contains('.') || isSearchPage(host, url.substring(hostEnd))) return false
-        // Allowing a website allows its subdomains, so each parent domain is tried too.
-        val labels = host.split('.')
-        return (0..labels.size - 2).none { skipped ->
-            val parent = labels.drop(skipped).joinToString(".") + url.substring(hostEnd)
-            matchesNormalized(patterns, parent, plainWordsMatchAnywhere = false)
-        }
+        return !matchesNormalized(patterns, url, plainWordsMatchAnywhere = false)
     }
 
     private fun isSearchPage(host: String, rest: String): Boolean {

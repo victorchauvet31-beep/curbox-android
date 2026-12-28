@@ -219,6 +219,8 @@ class WebsiteUsageTracker {
                 urlBarInfo.displayUrlBarId
             ) ?: return
             if (BuildConfig.DEBUG) Log.d("found node", nodes.toString())
+            // What is still being typed, or suggested while typing, has not been visited.
+            if (nodes.isFocused) return
             val text = (nodes.text ?: nodes.contentDescription).toString()
 
             // Firefox's start page labels its empty address box "Search", which is not a website.
