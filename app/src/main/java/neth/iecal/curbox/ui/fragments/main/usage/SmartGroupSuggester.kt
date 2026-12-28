@@ -241,7 +241,7 @@ object SmartGroupSuggester {
             // Apps that are stopped on every open need no daily limit on top.
             if (role == EditableGroup.Role.LIMIT || isAllDayBlock) {
                 limited += targets
-                if (group.hasWebsites) limitedSites += websitesOf(group)
+                if (group.hasWebsites && !group.allowsOnlyWebsites) limitedSites += websitesOf(group)
             }
             // Adding to a group that is off or paused for now would change nothing.
             if (config == null || !group.isActive || group.temporarilyDisabledUntilMs > 0L) return@forEach
@@ -404,7 +404,7 @@ object SmartGroupSuggester {
             domain in existing.limited ||
                 existing.limitedSites.any { KeywordMatcher.matchesPatterns(it, domain) }
         }
-        val siteTarget = limitGroups.filter { it.group.hasWebsites }
+        val siteTarget = limitGroups.filter { it.group.hasWebsites && !it.group.allowsOnlyWebsites }
             .maxByOrNull { it.group.websiteCount }
         if (siteTarget == null || freeSites.isEmpty()) {
             websiteSuggestion(freeSites, days)?.let(suggestions::add)

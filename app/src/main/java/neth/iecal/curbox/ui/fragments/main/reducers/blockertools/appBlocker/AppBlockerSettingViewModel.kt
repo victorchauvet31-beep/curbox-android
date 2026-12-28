@@ -41,6 +41,7 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     var unlockOptions = neth.iecal.curbox.data.models.GroupUnlockOptions()
     // Kept here instead of in fragment arguments because website lists can be very large.
     var selectedKeywords: LinkedHashSet<String> = linkedSetOf()
+    var allowsOnlyWebsites = false
     var websiteLists: MutableList<WebsiteListRef> = mutableListOf()
 
     private val dataStoreManager = DataStoreManager(application)

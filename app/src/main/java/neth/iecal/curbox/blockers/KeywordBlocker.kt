@@ -41,6 +41,7 @@ import neth.iecal.curbox.data.models.FocusBlockMode
 import neth.iecal.curbox.data.models.AppGroup
 import neth.iecal.curbox.data.models.GroupBreak
 import neth.iecal.curbox.data.models.withUnlockRule
+import neth.iecal.curbox.data.models.showsScreenWhenBlocking
 import neth.iecal.curbox.data.models.changeDelayMinutes
 import neth.iecal.curbox.data.models.WaitClock
 import neth.iecal.curbox.data.models.hasWebsites
@@ -332,7 +333,7 @@ class KeywordBlocker : BaseBlocker() {
         }
         Thread.sleep(1000)
 
-        if (group.warningScreenConfig.isWarningDialogHidden) return
+        if (!group.showsScreenWhenBlocking || group.warningScreenConfig.isWarningDialogHidden) return
 
         Handler(Looper.getMainLooper()).postDelayed({
             if (destroyed) return@postDelayed

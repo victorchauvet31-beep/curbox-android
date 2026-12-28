@@ -24,6 +24,10 @@ data class AppGroup(
     val isPriority: Boolean = false,
     /** Whether the whole group is offered by the Unlock button. Its apps always are. */
     val showInUnlock: Boolean = true,
+    /** The websites listed are the only ones allowed, rather than the ones blocked. */
+    val allowsOnlyWebsites: Boolean = false,
+    /** Whether blocking shows the warning screen. Without it, the app or page just closes. */
+    val showsBlockScreen: Boolean = false,
     /** Until then on [Settings.waitClock], it blocks but can't be unlocked. 0 when it can. */
     val unlockableAtMs: Long = 0L,
     // Kept only so settings written by older versions can be migrated.
@@ -47,7 +51,7 @@ data class WebsiteListRef(
 /** Websites and keywords typed into the group plus those in its imported lists. */
 val AppGroup.websiteCount: Int get() = selectedKeywords.size + websiteLists.sumOf { it.count }
 
-val AppGroup.hasWebsites: Boolean get() = selectedKeywords.isNotEmpty() || websiteLists.isNotEmpty()
+val AppGroup.hasWebsites: Boolean get() = allowsOnlyWebsites || selectedKeywords.isNotEmpty() || websiteLists.isNotEmpty()
 
 enum class AppBlockingType{
     Usage, Timed, OnOpen

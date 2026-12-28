@@ -1141,10 +1141,9 @@
     <!-- Unlock button on the blocker tools screen -->
     <string name="unlock_button">Unlock</string>
     <string name="unlock_sheet_title">Unlock for a while</string>
-    <string name="unlock_sheet_body">Pick an app or website to use it for a little while. You will see the same checks as when you open it.</string>
+    <string name="unlock_sheet_body">Pick an app or a group to use it for a little while. You will see the same checks as when you open it.</string>
     <string name="unlock_sheet_empty">You have no groups turned on.</string>
     <string name="unlock_section_apps">Apps</string>
-    <string name="unlock_section_websites">Websites</string>
     <!-- %1$s names the groups that block it right now, such as "Social and Bedtime". -->
     <string name="unlock_and_more">%1$s and %2$d more</string>
 
@@ -2326,4 +2325,8 @@
     <string name="unlock_card_ready">Ready. You get</string>
     <string name="unlock_card_running">Open for</string>
     <string name="unlock_card_locked">Waits until you unlock. You get</string>
+    <string name="websites_mode_block">Block these</string>
+    <string name="websites_mode_allow">Allow only these</string>
+    <string name="group_block_screen">Show a screen after blocking</string>
+    <string name="group_block_screen_desc">If this is off, the app or page just closes. Groups that show every time always show it.</string>
 </resources>

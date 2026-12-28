@@ -60,6 +60,7 @@ object WebsiteLists {
     fun compile(context: Context, group: AppGroup): CompiledKeywords =
         KeywordMatcher.compileKeywords(group.selectedKeywords)
             .withLists(group.websiteLists.map { compiledList(context, it.id) })
+            .let { if (group.allowsOnlyWebsites) it.asAllowList() else it }
 
     private fun compiledList(context: Context, id: String): CompiledKeywords {
         compiled[id]?.get()?.let { return it }

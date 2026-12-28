@@ -2,6 +2,7 @@ package neth.iecal.curbox.utils
 
 import com.google.gson.Gson
 import neth.iecal.curbox.data.models.canBeUnlocked
+import neth.iecal.curbox.data.models.hasWebsites
 import neth.iecal.curbox.data.models.changeDelayMinutes
 import neth.iecal.curbox.data.models.hasUnlockTask
 import neth.iecal.curbox.data.models.unlockDelayMinutes
@@ -167,9 +168,15 @@ object RestrictionComparator {
         if (!temporaryDisableSameOrShorter(o.isActive, o.temporarilyDisabledUntilMs,
                 n.isActive, n.temporarilyDisabledUntilMs)) return false
         if (!n.selectedPackages.containsAll(o.selectedPackages)) return false
-        if (!n.selectedKeywords.toHashSet().containsAll(o.selectedKeywords)) return false
+        // Turning a list of blocked websites into allowed ones, or back, can open some up.
+        if (o.hasWebsites && o.allowsOnlyWebsites != n.allowsOnlyWebsites) return false
+        // Blocked websites may only be added, and allowed ones only removed.
+        val (kept, within) = if (o.allowsOnlyWebsites) n to o else o to n
+        if (!within.selectedKeywords.toHashSet().containsAll(kept.selectedKeywords)) return false
         // A list never changes once saved, so the same ID means the same websites.
-        if (!n.websiteLists.map { it.id }.containsAll(o.websiteLists.map { it.id })) return false
+        if (!within.websiteLists.map { it.id }.containsAll(kept.websiteLists.map { it.id })) return false
+        // The screen may offer a way back in.
+        if (!o.showsBlockScreen && n.showsBlockScreen) return false
         if (o.autoAddNewApps && !n.autoAddNewApps) return false
         if (n.unlockDelayMinutes(changeDelay) < o.unlockDelayMinutes(changeDelay)) return false
         // Another task in the place of one may well be easier to pass.

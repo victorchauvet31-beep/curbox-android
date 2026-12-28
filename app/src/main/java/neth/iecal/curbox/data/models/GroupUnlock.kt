@@ -8,6 +8,10 @@ val AppBlockerWarningScreenConfig.hasUnlockTask: Boolean
 val AppGroup.canBeUnlocked: Boolean
     get() = !warningScreenConfig.isProceedDisabled && !warningScreenConfig.isWarningDialogHidden
 
+/** An "on each open" group is nothing without its screen, so it always shows it. */
+val AppGroup.showsScreenWhenBlocking: Boolean
+    get() = showsBlockScreen || warningScreenConfig.isOnOpenConfig
+
 val Settings.changeDelayMinutes: Int
     get() = settingsChangeDelayConfig2.let { if (it.isEnabled) it.delayMinutes.coerceAtLeast(0) else 0 }
 
@@ -28,7 +32,8 @@ data class GroupUnlockOptions(
     val hasCustomDelay: Boolean = false,
     val delayMinutes: Int = 0,
     val isPriority: Boolean = false,
-    val showInUnlock: Boolean = true
+    val showInUnlock: Boolean = true,
+    val showsBlockScreen: Boolean = false
 )
 
 /**

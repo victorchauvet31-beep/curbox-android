@@ -62,6 +62,13 @@ class GroupWebsitesFragment : Fragment() {
         binding.rvKeywords.adapter = keywordAdapter
         updateKeywordsList()
 
+        binding.websiteMode.check(
+            if (viewModel.allowsOnlyWebsites) R.id.mode_allow else R.id.mode_block
+        )
+        binding.websiteMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isChecked) viewModel.allowsOnlyWebsites = checkedId == R.id.mode_allow
+        }
+
         binding.btnAddKeyword.setOnClickListener { addTypedKeyword() }
         binding.etKeyword.setOnEditorActionListener { _, actionId, _ ->
             if (actionId != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false

@@ -118,6 +118,7 @@ class WarningConfigFragment : Fragment() {
             binding.delayInput.setText(options.delayMinutes.toString())
             binding.switchPriority.isChecked = options.isPriority
             binding.switchShowInUnlock.isChecked = options.showInUnlock
+            binding.switchBlockScreen.isChecked = options.showsBlockScreen
         }
         binding.delayInputLayout.isVisible = binding.switchDelay.isChecked
     }
@@ -128,7 +129,8 @@ class WarningConfigFragment : Fragment() {
             .coerceIn(0L, SettingsChangeDelayConfig.MAX_DELAY_MINUTES.toLong())
             .toInt(),
         isPriority = binding.switchPriority.isChecked,
-        showInUnlock = binding.switchShowInUnlock.isChecked
+        showInUnlock = binding.switchShowInUnlock.isChecked,
+        showsBlockScreen = binding.switchBlockScreen.isChecked
     )
 
     private fun saveConfig() {

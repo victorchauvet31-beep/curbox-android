@@ -12,25 +12,24 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.view.isVisible
 import androidx.core.widget.ImageViewCompat
-import androidx.fragment.app.FragmentManager
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
-import androidx.transition.AutoTransition
-import androidx.transition.TransitionManager
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import neth.iecal.curbox.Constants
 import neth.iecal.curbox.CrashLogger
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.AppGroup
-import neth.iecal.curbox.data.models.GroupBreak
 import neth.iecal.curbox.data.models.canBeUnlocked
 import neth.iecal.curbox.data.models.appUnlockTargets
 import neth.iecal.curbox.data.models.withUnlockRule
@@ -41,7 +40,7 @@ import neth.iecal.curbox.data.models.unlockDelayMinutes
 import neth.iecal.curbox.data.models.hasWebsites
 import neth.iecal.curbox.data.models.BreakWait
 import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
-import neth.iecal.curbox.databinding.BottomSheetUnlockBinding
+import neth.iecal.curbox.databinding.FragmentUnlockBinding
 import neth.iecal.curbox.databinding.ItemUnlockRowBinding
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.appBlocker.AppBlockerSettingViewModel
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
@@ -49,23 +48,13 @@ import neth.iecal.curbox.utils.TemporaryDisableDialog
 import neth.iecal.curbox.utils.SettingsChangeDelayUtils
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.activeWindow
-import java.text.NumberFormat
 
 /**
  * The one way to open something for a while: a group, an app or a group's websites. A group's
  * task is asked when the whole group or its websites are unlocked. An app unlocked by itself is
  * only ever asked to wait, and is listed with the apps unlocked most often first.
  */
-class UnlockSheet : BottomSheetDialogFragment() {
-
-    companion object {
-        const val TAG = "unlock"
-
-        fun show(fragments: FragmentManager) {
-            if (fragments.isStateSaved || fragments.findFragmentByTag(TAG) != null) return
-            UnlockSheet().show(fragments, TAG)
-        }
-    }
+class UnlockFragment : Fragment() {
 
     private class AppRow(
         val packageName: String,
@@ -79,11 +68,10 @@ class UnlockSheet : BottomSheetDialogFragment() {
 
     private class Rows(
         val groups: List<AppGroup>,
-        val apps: List<AppRow>,
-        val websites: List<AppGroup>
+        val apps: List<AppRow>
     )
 
-    private var _binding: BottomSheetUnlockBinding? = null
+    private var _binding: FragmentUnlockBinding? = null
     private val binding get() = _binding!!
 
     private val viewModel: AppBlockerSettingViewModel by viewModels()
@@ -99,37 +87,47 @@ class UnlockSheet : BottomSheetDialogFragment() {
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
     ): View {
-        _binding = BottomSheetUnlockBinding.inflate(inflater, container, false)
+        _binding = FragmentUnlockBinding.inflate(inflater, container, false)
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        load()
-    }
-
-    private fun load() {
-        val context = requireContext().applicationContext
+        UnlockList(this, binding.listUnlocks, gate).observe()
+        val dataStore = DataStoreManager(requireContext().applicationContext)
         viewLifecycleOwner.lifecycleScope.launch {
-            val rows = try {
-                loadRows(context)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                CrashLogger(context).logNonFatalError(e)
-                Rows(emptyList(), emptyList(), emptyList())
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Only what the rows show, since other settings change all the time.
+                dataStore.settings
+                    .map {
+                        listOf(
+                            it.blockedAppGroups, it.appBreaks, it.pinnedUnlockApps,
+                            it.unlockCounts, it.settingsChangeDelayConfig2
+                        )
+                    }
+                    .distinctUntilChanged()
+                    .collectLatest { load() }
             }
-            render(rows)
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        // Set after the dialog is shown so the sheet opens from the bottom at its real height.
-        (dialog as? BottomSheetDialog)?.behavior?.apply {
-            skipCollapsed = true
-            state = BottomSheetBehavior.STATE_EXPANDED
+    // A tab that was hidden may show usage limits that have run out since.
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && _binding != null) viewLifecycleOwner.lifecycleScope.launch { load() }
+    }
+
+    private suspend fun load() {
+        val context = requireContext().applicationContext
+        val rows = try {
+            loadRows(context)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            CrashLogger(context).logNonFatalError(e)
+            Rows(emptyList(), emptyList())
         }
+        if (_binding != null) render(rows)
     }
 
     override fun onDestroyView() {
@@ -159,9 +157,8 @@ class UnlockSheet : BottomSheetDialogFragment() {
         val apps = withContext(Dispatchers.IO) { appRows(context.packageManager, blocking) }
         val openable = activeGroups.filter { it.canBeUnlocked }
         return Rows(
-            openable.filter { it.showInUnlock && it.selectedPackages.isNotEmpty() },
-            apps,
-            openable.filter { it.hasWebsites }
+            openable.filter { it.showInUnlock && (it.selectedPackages.isNotEmpty() || it.hasWebsites) },
+            apps
         )
     }
 
@@ -201,19 +198,16 @@ class UnlockSheet : BottomSheetDialogFragment() {
     }
 
     private fun render(rows: Rows) {
-        TransitionManager.beginDelayedTransition(binding.sheet, AutoTransition().setDuration(200))
-        binding.tvEmpty.isVisible = rows.apps.isEmpty() && rows.websites.isEmpty() && rows.groups.isEmpty()
+        binding.tvEmpty.isVisible = rows.apps.isEmpty() && rows.groups.isEmpty()
         binding.tvEmpty.setText(R.string.unlock_sheet_empty)
         binding.tvGroupsHeader.isVisible = rows.groups.isNotEmpty()
         binding.tvAppsHeader.isVisible = rows.apps.isNotEmpty()
-        binding.tvWebsitesHeader.isVisible = rows.websites.isNotEmpty()
         binding.listGroups.removeAllViews()
         binding.listApps.removeAllViews()
-        binding.listWebsites.removeAllViews()
 
         for (group in rows.groups) {
             val item = addRow(binding.listGroups, group.name, groupText(group), canUnlock = group.unlockableAtMs <= clockMs) {
-                unlockGroup(group, emptyList())
+                unlockGroup(group)
             }
             item.ivIcon.setImageResource(R.drawable.ic_app_blocker_aesthetic)
         }
@@ -239,21 +233,6 @@ class UnlockSheet : BottomSheetDialogFragment() {
                     load()
                 }
             }
-        }
-        for (group in rows.websites) {
-            val item = addRow(binding.listWebsites, websiteSummary(group), groupText(group), canUnlock = group.unlockableAtMs <= clockMs) {
-                unlockGroup(group, listOf(GroupBreak.WEBSITES))
-            }
-            item.ivIcon.setImageResource(R.drawable.baseline_public_24)
-            ImageViewCompat.setImageTintList(
-                item.ivIcon,
-                ColorStateList.valueOf(
-                    MaterialColors.getColor(item.ivIcon, com.google.android.material.R.attr.colorOnSurfaceVariant)
-                )
-            )
-            // Drawn smaller than an app icon, which fills its whole square.
-            val padding = (8 * resources.displayMetrics.density).toInt()
-            item.ivIcon.setPadding(padding, padding, padding, padding)
         }
     }
 
@@ -301,8 +280,8 @@ class UnlockSheet : BottomSheetDialogFragment() {
         return if (group.warningScreenConfig.hasUnlockTask) getString(R.string.unlock_row_task, delay) else delay
     }
 
-    private fun unlockGroup(group: AppGroup, packages: List<String>) {
-        unlock(mapOf(group.id to packages), listOf(group))
+    private fun unlockGroup(group: AppGroup) {
+        unlock(mapOf(group.id to emptyList()), listOf(group))
     }
 
     private fun unlockApp(targets: Map<String, List<String>>) {
@@ -312,7 +291,7 @@ class UnlockSheet : BottomSheetDialogFragment() {
     }
 
     private fun unlock(targets: Map<String, List<String>>, checked: List<AppGroup>) {
-        val delay = targets.values.flatten().filter { it != GroupBreak.WEBSITES }
+        val delay = targets.values.flatten()
             .fold(delayOf(targets)) { longest, app -> maxOf(longest, delayOfApp(app)) }
         val isDelayed = delay > 0
         passWarnings(checked.mapNotNull { warningFor(it, isDelayed) }) { askDuration(targets) }
@@ -353,38 +332,12 @@ class UnlockSheet : BottomSheetDialogFragment() {
         ) { minutes ->
             viewLifecycleOwner.lifecycleScope.launch {
                 if (viewModel.requestBreaks(targets, minutes.toInt(), BreakWait.UNLOCK)) {
-                    finishUnlocking()
+                    // The new unlock shows at the top.
+                    _binding?.root?.smoothScrollTo(0, 0)
                 } else {
                     Toast.makeText(requireContext(), R.string.break_already, Toast.LENGTH_LONG).show()
                 }
             }
         }
-    }
-
-    /** A few of the group's websites, since an imported list can hold thousands. */
-    private fun websiteSummary(group: AppGroup): String {
-        val typed = group.selectedKeywords.map(String::trim).filter(String::isNotEmpty)
-        val listed = group.websiteLists.sumOf { it.count }
-        if (typed.isEmpty()) {
-            val list = group.websiteLists.singleOrNull()
-            return if (list != null) {
-                resources.getQuantityString(
-                    R.plurals.website_list_row,
-                    list.count,
-                    list.name,
-                    NumberFormat.getIntegerInstance().format(list.count)
-                )
-            } else {
-                resources.getQuantityString(R.plurals.focus_group_websites, listed, listed)
-            }
-        }
-        val shown = typed.take(2)
-        val rest = typed.size - shown.size + listed
-        val text = shown.joinToString(", ")
-        return if (rest > 0) getString(R.string.unlock_and_more, text, rest) else text
-    }
-
-    private fun finishUnlocking() {
-        if (isAdded) dismissAllowingStateLoss()
     }
 }

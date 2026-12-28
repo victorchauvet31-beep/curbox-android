@@ -66,7 +66,10 @@ class CreateAppGroupFragment : Fragment() {
         super.onCreate(savedInstanceState)
         val groupId = requireActivity().intent.getStringExtra("group_id") ?: arguments?.getString("group_id")
         // A new group must not take over the choices of the group edited before it.
-        if (groupId == null && savedInstanceState == null) viewModel.unlockOptions = GroupUnlockOptions()
+        if (groupId == null && savedInstanceState == null) {
+            viewModel.unlockOptions = GroupUnlockOptions()
+            viewModel.allowsOnlyWebsites = false
+        }
     }
 
     override fun onCreateView(
@@ -104,6 +107,7 @@ class CreateAppGroupFragment : Fragment() {
                         updateSelectAppsButton()
                         viewModel.selectedKeywords = group.selectedKeywords.toCollection(LinkedHashSet())
                         viewModel.websiteLists = group.websiteLists.toMutableList()
+                        viewModel.allowsOnlyWebsites = group.allowsOnlyWebsites
                         updateWebsitesButton()
 
                         binding.btnDeleteGroup.visibility = View.VISIBLE
@@ -128,7 +132,8 @@ class CreateAppGroupFragment : Fragment() {
                         }
                         viewModel.warningScrnConfig = group.warningScreenConfig
                         viewModel.unlockOptions = GroupUnlockOptions(
-                            group.hasCustomDelay, group.delayMinutes, group.isPriority, group.showInUnlock
+                            group.hasCustomDelay, group.delayMinutes, group.isPriority, group.showInUnlock,
+                            group.showsBlockScreen
                         )
                     }
                 }
@@ -176,7 +181,7 @@ class CreateAppGroupFragment : Fragment() {
         }
 
         if (selectedApps.isEmpty() && !autoAddNewApps && viewModel.selectedKeywords.isEmpty() &&
-            viewModel.websiteLists.isEmpty()
+            viewModel.websiteLists.isEmpty() && !viewModel.allowsOnlyWebsites
         ) {
             Toast.makeText(requireContext(), getString(R.string.please_select_at_least_one_app_or_website), Toast.LENGTH_SHORT).show()
             return
@@ -213,6 +218,8 @@ class CreateAppGroupFragment : Fragment() {
             delayMinutes = viewModel.unlockOptions.delayMinutes,
             isPriority = viewModel.unlockOptions.isPriority,
             showInUnlock = viewModel.unlockOptions.showInUnlock,
+            showsBlockScreen = viewModel.unlockOptions.showsBlockScreen,
+            allowsOnlyWebsites = viewModel.allowsOnlyWebsites,
             autoAddCheckedUntilMs =
                 if (autoAddNewApps && targetExistingGroup?.autoAddNewApps == true) targetExistingGroup.autoAddCheckedUntilMs
                 else System.currentTimeMillis()

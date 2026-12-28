@@ -43,12 +43,6 @@
                 app:iconTint="?attr/colorOnSurfaceVariant" />
         </RelativeLayout>
 
-        <LinearLayout
-            android:id="@+id/list_unlocks"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
-
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_app_blocker"
             android:layout_width="match_parent"
@@ -1281,13 +1275,4 @@
     </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-        android:id="@+id/fab_unlock"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
-        android:contentDescription="@string/unlock_button"
-        android:text="@string/unlock_button"
-        app:icon="@drawable/baseline_lock_open_24" />
 </FrameLayout>

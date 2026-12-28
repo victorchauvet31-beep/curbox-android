@@ -16,13 +16,18 @@ class CompiledKeywords internal constructor(
     /** Plain words with no '.' or '/', like "youtube". They are also in [prefixes]. */
     internal val words: List<String>,
     /** Imported website lists. Each is compiled once and shared, see [WebsiteLists]. */
-    internal val lists: List<CompiledKeywords> = emptyList()
+    internal val lists: List<CompiledKeywords> = emptyList(),
+    /** The patterns name the only websites allowed, so matching finds every other website. */
+    internal val isAllowList: Boolean = false
 ) {
     val isEmpty: Boolean
-        get() = regexes.isEmpty() && prefixes.isEmpty() && paths.isEmpty() && lists.all { it.isEmpty }
+        get() = !isAllowList && regexes.isEmpty() && prefixes.isEmpty() && paths.isEmpty() && lists.all { it.isEmpty }
 
     fun withLists(lists: List<CompiledKeywords>): CompiledKeywords =
-        CompiledKeywords(regexes, prefixes, paths, words, lists)
+        CompiledKeywords(regexes, prefixes, paths, words, lists, isAllowList)
+
+    fun asAllowList(): CompiledKeywords =
+        CompiledKeywords(regexes, prefixes, paths, words, lists, isAllowList = true)
 
     companion object {
         val EMPTY = CompiledKeywords(emptyList(), emptyArray(), emptyArray(), emptyList())
@@ -143,7 +148,44 @@ object KeywordMatcher {
         patterns: CompiledKeywords,
         urlIdentifier: String,
         plainWordsMatchAnywhere: Boolean = true
-    ): Boolean = matchesNormalized(patterns, normalize(urlIdentifier), plainWordsMatchAnywhere)
+    ): Boolean =
+        if (patterns.isAllowList) isOutsideAllowList(patterns, normalize(urlIdentifier))
+        else matchesNormalized(patterns, normalize(urlIdentifier), plainWordsMatchAnywhere)
+
+    private val browserPages = listOf("chrome:", "about:", "brave:", "edge:", "vivaldi:")
+    private val googleHost = Regex("google(\\.[a-z]{2,3}){1,2}")
+    /** Pages of search results, which stay open so allowed websites can still be found. */
+    private val searchPages = mapOf(
+        "bing.com" to "/search",
+        "duckduckgo.com" to "",
+        "qwant.com" to "",
+        "ecosia.org" to "/search",
+        "search.brave.com" to "/search",
+        "startpage.com" to "",
+        "search.yahoo.com" to "/search"
+    )
+
+    private fun isOutsideAllowList(patterns: CompiledKeywords, url: String): Boolean {
+        if (browserPages.any(url::startsWith) || url.contains(' ')) return false
+        val hostEnd = url.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) url.length else it }
+        val host = url.substring(0, hostEnd)
+        // Without a dot it is not a website, such as the browser's new tab page.
+        if (!host.contains('.') || isSearchPage(host, url.substring(hostEnd))) return false
+        // Allowing a website allows its subdomains, so each parent domain is tried too.
+        val labels = host.split('.')
+        return (0..labels.size - 2).none { skipped ->
+            val parent = labels.drop(skipped).joinToString(".") + url.substring(hostEnd)
+            matchesNormalized(patterns, parent, plainWordsMatchAnywhere = false)
+        }
+    }
+
+    private fun isSearchPage(host: String, rest: String): Boolean {
+        val isHome = rest.isEmpty() || rest.startsWith("/?") || rest.startsWith("?")
+        if (googleHost.matches(host)) return isHome || rest.startsWith("/search")
+        val path = searchPages[host] ?: return false
+        // Some keep their results under other paths, so all of theirs stay open.
+        return isHome || path.isEmpty() || rest.startsWith(path)
+    }
 
     private fun matchesNormalized(
         patterns: CompiledKeywords,

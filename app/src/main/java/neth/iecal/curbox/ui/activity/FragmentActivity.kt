@@ -382,6 +382,7 @@ class FragmentActivity : AppCompatActivity() {
     private val tabTags = mapOf(
         R.id.nav_usage to "tab_usage",
         R.id.nav_focus to "tab_focus",
+        R.id.nav_unlock to "tab_unlock",
         R.id.nav_reducers to "tab_reducers",
         R.id.nav_info to "tab_info",
     )
@@ -389,6 +390,7 @@ class FragmentActivity : AppCompatActivity() {
     private fun createTabFragment(itemId: Int): Fragment = when (itemId) {
         R.id.nav_usage -> AllAppsUsageFragment()
         R.id.nav_focus -> FocusFragment()
+        R.id.nav_unlock -> neth.iecal.curbox.ui.fragments.main.reducers.UnlockFragment()
         R.id.nav_reducers -> ReducersFragment()
         R.id.nav_info -> neth.iecal.curbox.ui.fragments.main.InfoFragment()
         else -> AllAppsUsageFragment()

@@ -30,6 +30,7 @@ import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppGroupConfig
 import neth.iecal.curbox.data.models.GroupBreak
 import neth.iecal.curbox.data.models.withUnlockRule
+import neth.iecal.curbox.data.models.showsScreenWhenBlocking
 import neth.iecal.curbox.data.models.changeDelayMinutes
 import neth.iecal.curbox.data.models.AppUsageConfig
 import neth.iecal.curbox.data.models.WaitClock
@@ -95,7 +96,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         val groupPackages: List<String>,
         val websitePatterns: CompiledKeywords,
         val warningConfig: AppBlockerWarningScreenConfig,
-        val isPriority: Boolean = false
+        val isPriority: Boolean = false,
+        val showsScreen: Boolean = true
     )
 
     private val blockedAppsList = ConcurrentHashMap<String, MutableList<AppGroupEntry>>()
@@ -402,7 +404,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                             groupPackages,
                             WebsiteLists.compile(service, group),
                             group.warningScreenConfig,
-                            group.isPriority
+                            group.isPriority,
+                            group.showsScreenWhenBlocking
                         )
                         groupPackages.forEach { pkg ->
                             newBlockedAppsList.getOrPut(pkg) { mutableListOf() }.add(entry)
@@ -764,7 +767,9 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                 service.blockLog.record(BlockEventEntity.SOURCE_APP_GROUP, packageName, groupName)
             }
 
-            if (warningConfig.isWarningDialogHidden) return
+            val isScreenShown = blockedAppsList[packageName]
+                ?.firstOrNull { it.groupId == groupId }?.showsScreen != false
+            if (!isScreenShown || warningConfig.isWarningDialogHidden) return
             isWarningScreenVisible = true
 
             val launchFlags = if (shownWarning == warning) {
