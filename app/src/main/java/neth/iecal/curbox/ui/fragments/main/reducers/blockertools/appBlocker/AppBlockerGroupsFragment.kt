@@ -167,9 +167,12 @@ class AppBlockerGroupsFragment : Fragment() {
             val state = viewModel.liveState.value
             val clockMs = state?.live?.waitClock?.now()?.timeMs ?: 0L
             val wallMs = System.currentTimeMillis()
-            val groupBreak = state?.live?.appBreaks
-                ?.find { it.groupId == group.id && !it.isOver(clockMs, wallMs) }
-            val running = groupBreak?.takeIf { it.isRunning(clockMs, wallMs) }
+            val groupBreaks = state?.live?.appBreaks
+                ?.filter { it.groupId == group.id && !it.isOver(clockMs, wallMs) }
+                .orEmpty()
+            val running = groupBreaks.find { it.isRunning(clockMs, wallMs) }
+            // Different apps can each have one, so the banner keeps to what still needs the user.
+            val groupBreak = groupBreaks.find { !it.isStarted } ?: running
             val isOffForBreak = running?.isWholeGroup == true
 
             if (running != null) {
