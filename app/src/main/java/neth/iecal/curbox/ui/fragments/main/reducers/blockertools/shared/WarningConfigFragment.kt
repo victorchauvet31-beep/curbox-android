@@ -12,6 +12,9 @@ import com.journeyapps.barcodescanner.ScanContract
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
+import neth.iecal.curbox.data.models.GroupUnlockOptions
+import neth.iecal.curbox.data.models.SettingsChangeDelayConfig
+import androidx.core.view.isVisible
 import neth.iecal.curbox.databinding.FragmentWarningConfigBinding
 import neth.iecal.curbox.ui.views.GhostAppsTip
 import neth.iecal.curbox.utils.DataStoreManager
@@ -90,7 +93,9 @@ class WarningConfigFragment : Fragment() {
             arguments?.getBoolean(ARG_SUPPORTS_ON_EACH_OPEN) == true
 
         formController.bind(config, isNew, supportsOnEachOpen)
-        arguments?.getInt(ARG_TASK, -1)?.takeIf { it >= 0 }?.let(formController::selectTask)
+        arguments?.getString(ARG_GROUP_OPTIONS)?.let {
+            showGroupOptions(Gson().fromJson(it, GroupUnlockOptions::class.java), savedInstanceState == null)
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             val groups = DataStoreManager(requireContext()).settings.first().manualFocusGroups
             formController.bindFocusGroups(groups)
@@ -104,6 +109,27 @@ class WarningConfigFragment : Fragment() {
         qrController.setupListeners()
         nfcController.setupListeners()
     }
+
+    private fun showGroupOptions(options: GroupUnlockOptions, isFirstTime: Boolean) {
+        binding.groupOptionsSection.isVisible = true
+        binding.switchDelay.setOnCheckedChangeListener { _, isOn -> binding.delayInputLayout.isVisible = isOn }
+        if (isFirstTime) {
+            binding.switchDelay.isChecked = options.hasCustomDelay
+            binding.delayInput.setText(options.delayMinutes.toString())
+            binding.switchPriority.isChecked = options.isPriority
+            binding.switchShowInUnlock.isChecked = options.showInUnlock
+        }
+        binding.delayInputLayout.isVisible = binding.switchDelay.isChecked
+    }
+
+    private fun groupOptions() = GroupUnlockOptions(
+        hasCustomDelay = binding.switchDelay.isChecked,
+        delayMinutes = (binding.delayInput.text?.toString()?.toLongOrNull() ?: 0L)
+            .coerceIn(0L, SettingsChangeDelayConfig.MAX_DELAY_MINUTES.toLong())
+            .toInt(),
+        isPriority = binding.switchPriority.isChecked,
+        showInUnlock = binding.switchShowInUnlock.isChecked
+    )
 
     private fun saveConfig() {
         val formController = formController ?: return
@@ -119,6 +145,9 @@ class WarningConfigFragment : Fragment() {
             requestKey,
             Bundle().apply {
                 putString(RESULT_CONFIG, Gson().toJson(config))
+                if (binding.groupOptionsSection.isVisible) {
+                    putString(RESULT_GROUP_OPTIONS, Gson().toJson(groupOptions()))
+                }
             }
         )
         parentFragmentManager.popBackStack()
@@ -144,7 +173,8 @@ class WarningConfigFragment : Fragment() {
         const val ARG_REQUEST_KEY = "arg_request_key"
         const val ARG_IS_NEW = "arg_is_new"
         const val ARG_SUPPORTS_ON_EACH_OPEN = "arg_supports_on_each_open"
-        private const val ARG_TASK = "arg_task"
+        private const val ARG_GROUP_OPTIONS = "arg_group_options"
+        const val RESULT_GROUP_OPTIONS = "result_group_options"
         const val RESULT_KEY = "request_key_warning_config"
         const val RESULT_CONFIG = "result_config"
 
@@ -153,7 +183,7 @@ class WarningConfigFragment : Fragment() {
             requestKey: String = RESULT_KEY,
             isNew: Boolean = false,
             supportsOnEachOpen: Boolean = false,
-            task: Int = -1
+            groupOptions: GroupUnlockOptions? = null
         ): WarningConfigFragment {
             return WarningConfigFragment().apply {
                 arguments = Bundle().apply {
@@ -161,7 +191,7 @@ class WarningConfigFragment : Fragment() {
                     putString(ARG_REQUEST_KEY, requestKey)
                     putBoolean(ARG_IS_NEW, isNew)
                     putBoolean(ARG_SUPPORTS_ON_EACH_OPEN, supportsOnEachOpen)
-                    putInt(ARG_TASK, task)
+                    groupOptions?.let { putString(ARG_GROUP_OPTIONS, Gson().toJson(it)) }
                 }
             }
         }

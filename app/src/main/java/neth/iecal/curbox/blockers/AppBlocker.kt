@@ -295,7 +295,15 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
     private fun runningBreak(groupId: String, packageName: String): GroupBreak? {
         val clockMs = waitClock.now().timeMs
         val wallMs = System.currentTimeMillis()
-        return appBreaks.firstOrNull { it.covers(groupId, packageName) && it.isRunning(clockMs, wallMs) }
+        val own = appBreaks.firstOrNull { it.covers(groupId, packageName) && it.isRunning(clockMs, wallMs) }
+        if (own != null) return own
+        // Unlocking another group that holds the app opens it here too, unless this one has priority.
+        val holding = blockedAppsList[packageName] ?: return null
+        if (holding.none { it.groupId == groupId && !it.isPriority }) return null
+        return appBreaks.firstOrNull { unlock ->
+            unlock.opensSharedApps && unlock.isRunning(clockMs, wallMs) &&
+                holding.any { unlock.covers(it.groupId, packageName) }
+        }
     }
 
     private fun showBreakTimer(packageName: String, running: GroupBreak, now: Long) {

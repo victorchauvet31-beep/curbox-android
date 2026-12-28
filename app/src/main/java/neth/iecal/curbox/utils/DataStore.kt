@@ -39,6 +39,7 @@ import neth.iecal.curbox.data.models.holdsWeakerChanges
 import neth.iecal.curbox.data.models.startingBreaks
 import neth.iecal.curbox.data.models.withBreaks
 import neth.iecal.curbox.data.models.BreakWait
+import neth.iecal.curbox.data.models.withActivationWaits
 import neth.iecal.curbox.data.models.GroupBreak
 import neth.iecal.curbox.data.models.unlockDelayMinutes
 import neth.iecal.curbox.data.models.changeDelayMinutes
@@ -828,6 +829,15 @@ class DataStoreManager(private val context: Context) {
         return added
     }
 
+    suspend fun togglePinnedUnlockApp(packageName: String) {
+        settingsDataStore.updateData { current ->
+            val pinned = current.pinnedUnlockApps
+            current.copy(
+                pinnedUnlockApps = if (packageName in pinned) pinned - packageName else pinned + packageName
+            )
+        }
+    }
+
     /** Sets the password that skips the change delay. It waits for that delay itself. */
     suspend fun setDelayPassword(password: String) {
         settingsDataStore.updateData { current ->
@@ -963,7 +973,8 @@ class DataStoreManager(private val context: Context) {
                     requireTamperProtectionOff = false,
                     pendingChanges = emptyList()
                 ),
-                appBreaks = settings.appBreaks.map { it.copy(readyAtMs = 0L) }
+                appBreaks = settings.appBreaks.map { it.copy(readyAtMs = 0L) },
+                blockedAppGroups = settings.blockedAppGroups.map { it.copy(unlockableAtMs = 0L) }
             )
         }
         schedulePendingChanges()
@@ -985,7 +996,11 @@ class DataStoreManager(private val context: Context) {
             val heldByLock = delayConfig.isHeldByLock(AntiUninstallBridge.isLocked(context))
             val (due, waiting) = delayConfig.pendingChanges.partition { it.appliesAtMs <= now && !heldByLock }
             appliedAny = due.isNotEmpty()
-            val pruned = current.withoutFinishedBreaks(now, System.currentTimeMillis())
+            val pruned = current.withoutFinishedBreaks(now, System.currentTimeMillis()).copy(
+                blockedAppGroups = current.blockedAppGroups.map {
+                    if (it.unlockableAtMs in 1L..now) it.copy(unlockableAtMs = 0L) else it
+                }
+            )
             if (due.isEmpty()) {
                 pruned
             } else {
@@ -1009,6 +1024,7 @@ class DataStoreManager(private val context: Context) {
     private fun Settings.withWaitClockSaved(): Settings {
         val clock = waitClock.now()
         val isWaiting = settingsChangeDelayConfig2.pendingChanges.any { it.appliesAtMs > clock.timeMs } ||
+            blockedAppGroups.any { it.unlockableAtMs > clock.timeMs } ||
             appBreaks.any {
                 it.isWaiting(clock.timeMs) || it.isRunning(clock.timeMs, System.currentTimeMillis())
             }
@@ -1146,7 +1162,7 @@ class DataStoreManager(private val context: Context) {
                         valueJson,
                         object : TypeToken<List<AppGroup>>() {}.type
                     ).upgradeLegacyAppGroupConfigs(gson)
-                )
+                ).withActivationWaits(settings, settings.waitClock.now().timeMs)
                 GatedSettingsField.AUTO_DND_GROUPS -> settings.copy(
                     autoDndGroups = gson.fromJson(valueJson, object : TypeToken<List<neth.iecal.curbox.data.models.AutoDndGroup>>() {}.type)
                 )

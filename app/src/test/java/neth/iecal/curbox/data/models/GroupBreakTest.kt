@@ -119,4 +119,24 @@ class GroupBreakTest {
         assertNull(appUnlockTargets(listOf(tagged), "video.app") { true })
         assertEquals(setOf("g", "tag"), appUnlockTargets(listOf(group, tagged), "video.app") { true }!!.keys)
     }
+
+    @Test
+    fun anAppByItselfWaitsForItsSlowestGroup() {
+        val quick = group.copy(id = "quick", hasCustomDelay = true, delayMinutes = 5)
+        val both = delayed.copy(blockedAppGroups = listOf(group, quick))
+        fun readyAt(packages: List<String>) =
+            both.withBreaks("id", mapOf("quick" to packages), 15, clock, wall, false)!!.appBreaks.single().readyAtMs
+        assertEquals(clock + 5 * minute, readyAt(emptyList()))
+        assertEquals(clock + 120 * minute, readyAt(listOf("video.app")))
+    }
+
+    @Test
+    fun anEasierGroupWaitsBeforeItCanUnlockABlockedApp() {
+        val quick = group.copy(id = "quick", hasCustomDelay = true, delayMinutes = 0)
+        val saved = delayed.copy(blockedAppGroups = listOf(group, quick)).withActivationWaits(delayed, clock)
+        assertEquals(clock + 120 * minute, saved.blockedAppGroups.last().unlockableAtMs)
+        assertEquals(0L, saved.blockedAppGroups.first().unlockableAtMs)
+        assertNull(saved.withBreaks("id", mapOf("quick" to emptyList()), 15, clock, wall, false))
+        assertEquals(saved, saved.withActivationWaits(saved, clock + minute))
+    }
 }

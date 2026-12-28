@@ -30,6 +30,13 @@
             android:text="@string/temporary_disable_1h" />
 
         <RadioButton
+            android:id="@+id/duration_2h"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/unlock_duration_2h"
+            android:visibility="gone" />
+
+        <RadioButton
             android:id="@+id/duration_until_enabled"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

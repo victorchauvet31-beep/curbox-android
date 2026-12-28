@@ -15,6 +15,7 @@ object TemporaryDisableDialog {
         fragment: Fragment,
         title: String,
         allowUntilEnabled: Boolean = true,
+        isUnlock: Boolean = false,
         onConfirm: (Long) -> Unit
     ) {
         val content = fragment.layoutInflater.inflate(R.layout.dialog_temporary_disable_group, null)
@@ -24,6 +25,12 @@ object TemporaryDisableDialog {
 
         content.findViewById<View>(R.id.duration_until_enabled).visibility =
             if (allowUntilEnabled) View.VISIBLE else View.GONE
+
+        content.findViewById<View>(R.id.duration_2h).visibility = if (isUnlock) View.VISIBLE else View.GONE
+        if (isUnlock) {
+            content.findViewById<View>(R.id.duration_5m).visibility = View.GONE
+            choices.check(R.id.duration_15m)
+        }
 
         choices.setOnCheckedChangeListener { _, checkedId ->
             customLayout.visibility =
@@ -44,6 +51,7 @@ object TemporaryDisableDialog {
                     R.id.duration_5m -> 5L
                     R.id.duration_15m -> 15L
                     R.id.duration_1h -> 60L
+                    R.id.duration_2h -> 120L
                     R.id.duration_until_enabled -> UNTIL_MANUALLY_ENABLED
                     R.id.duration_custom -> customInput.text?.toString()?.toLongOrNull()
                     else -> null

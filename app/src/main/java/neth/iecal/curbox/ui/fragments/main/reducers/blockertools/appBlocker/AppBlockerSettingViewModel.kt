@@ -38,6 +38,7 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     var currentUsageConfig: AppUsageConfig = AppUsageConfig(uniformLimit = 0)
     var currentTimeConfig: AppTimeConfig = AppTimeConfig.allDay()
     var warningScrnConfig: AppBlockerWarningScreenConfig = AppBlockerWarningScreenConfig()
+    var unlockOptions = neth.iecal.curbox.data.models.GroupUnlockOptions()
     // Kept here instead of in fragment arguments because website lists can be very large.
     var selectedKeywords: LinkedHashSet<String> = linkedSetOf()
     var websiteLists: MutableList<WebsiteListRef> = mutableListOf()

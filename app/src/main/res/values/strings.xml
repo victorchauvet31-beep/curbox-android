@@ -497,7 +497,7 @@
     <string name="warning_section_title">WHEN BLOCK TRIGGERED</string>
     <string name="select_start_time">Select Start Time</string>
     <string name="select_end_time">Select End Time</string>
-    <string name="configure_warning_screen_1">Configure Warning Screen</string>
+    <string name="configure_warning_screen_1">Unlocking</string>
     <string name="done">Done</string>
     <string name="hours">Hours</string>
     <string name="minutes_1">Minutes</string>
@@ -780,7 +780,7 @@
     <string name="label_keyword_blocker_title">Keyword Blocker</string>
     <string name="label_no_keyword_groups">No keyword groups yet. Create one!</string>
     <string name="label_loading">Loading </string>
-    <string name="warning_config_title">Warning screen</string>
+    <string name="warning_config_title">Unlocking</string>
     <string name="warning_config_desc">This screen only shows up when you open an app outside your schedule. Choose what happens next.</string>
     <string name="label_wait_desc">A short pause gives you a moment to change your mind.</string>
     <string name="label_qr_auth">Your codes</string>
@@ -2287,7 +2287,7 @@
     <string name="block_log_clear">Clear log</string>
     <string name="block_log_clear_title">Clear the log?</string>
     <string name="block_log_clear_message">This removes every blocked attempt from the list. You can\'t get them back.</string>
-    <string name="break_waiting">Off for %1$s. Ready in %2$s.</string>
+    <string name="break_waiting">%1$s of time ready in %2$s</string>
     <string name="break_waiting_lock">Off for %1$s. Ready after you unlock the commitment lock.</string>
     <string name="break_ready">Ready. Off for %1$s once you start.</string>
     <string name="break_start">Start</string>
@@ -2301,7 +2301,6 @@
     <string name="break_stop">Stop</string>
     <string name="unlock_method_title">Unlocking</string>
     <string name="group_priority">Priority group</string>
-    <string name="group_priority_desc">Unlocking an app through another group does not open it here.</string>
     <string name="unlock_section_groups">Groups</string>
     <string name="unlock_duration_title">How long should it be open?</string>
     <string name="group_delay_length">Delay</string>
@@ -2310,14 +2309,21 @@
     <string name="unlock_row_delay">Wait %1$s</string>
     <string name="unlock_row_now">Right away</string>
     <string name="group_delay">Custom delay</string>
-    <string name="group_delay_desc">How long you wait after asking to unlock. 0 means no wait. If this is off, the change delay is used.</string>
-    <string name="unlock_task_title">Task to finish before unlocking</string>
-    <string name="unlock_task_none">None</string>
-    <string name="unlock_task_nfc">NFC tag</string>
-    <string name="unlock_task_qr">QR code</string>
-    <string name="unlock_task_goal">Goal in another app</string>
     <string name="unlock_row_task">Task needed. %1$s</string>
     <string name="unlock_row_group_only">Unlock the whole group with its task</string>
     <string name="unlock_row_never">%1$s never unlocks it</string>
     <string name="unlock_row_priority">Blocked by %1$s</string>
+    <string name="warning_section_delay">Delay</string>
+    <string name="group_delay_desc">How long you wait after asking to unlock. 0 means no wait. If this is off, the change delay is used.</string>
+    <string name="group_priority_desc">Unlocking another group does not open these apps here.</string>
+    <string name="group_show_in_unlock">Show group in Unlock</string>
+    <string name="group_show_in_unlock_desc">Its apps are always listed one by one.</string>
+    <string name="unlock_duration_2h">2 hours</string>
+    <string name="unlock_row_activating">Can be unlocked in %1$s</string>
+    <string name="unlock_pin">Pin to the top</string>
+    <string name="unlock_unpin">Unpin</string>
+    <string name="unlock_card_waiting">Ready in</string>
+    <string name="unlock_card_ready">Ready. You get</string>
+    <string name="unlock_card_running">Open for</string>
+    <string name="unlock_card_locked">Waits until you unlock. You get</string>
 </resources>

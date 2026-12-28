@@ -54,6 +54,8 @@ data class Settings(
     /** Time given ahead for blocked apps. Never restored from a backup. */
     /** How often each app was unlocked from Curbox. */
     val unlockCounts: Map<String, Int> = emptyMap(),
+    /** Apps kept at the top of the Unlock button's list. */
+    val pinnedUnlockApps: List<String> = emptyList(),
     val appBreaks: List<GroupBreak> = listOf(),
     /** Measures the settings change delay. */
     val waitClock: WaitClock = WaitClock()

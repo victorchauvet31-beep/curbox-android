@@ -20,5 +20,37 @@ fun AppGroup.unlockDelayMinutes(changeDelayMinutes: Int): Int =
  * the unlock has to be asked for ahead.
  */
 fun AppGroup.withUnlockRule(changeDelayMinutes: Int): AppGroup =
-    if (unlockDelayMinutes(changeDelayMinutes) <= 0) this
+    if (unlockDelayMinutes(changeDelayMinutes) <= 0 && unlockableAtMs <= 0L) this
     else copy(warningScreenConfig = warningScreenConfig.copy(isProceedDisabled = true))
+
+/** The unlocking choices of a group that are edited along with its warning screen. */
+data class GroupUnlockOptions(
+    val hasCustomDelay: Boolean = false,
+    val delayMinutes: Int = 0,
+    val isPriority: Boolean = false,
+    val showInUnlock: Boolean = true
+)
+
+/**
+ * A group that newly takes an app already held by a group with a longer delay can't be unlocked
+ * until that delay has passed, so adding it to an easier group is no way around the wait.
+ * [before] is what was saved, and [nowMs] is on [Settings.waitClock].
+ */
+fun Settings.withActivationWaits(before: Settings, nowMs: Long): Settings {
+    val changeDelay = before.changeDelayMinutes
+    val previous = before.blockedAppGroups.associateBy { it.id }
+    return copy(blockedAppGroups = blockedAppGroups.map { group ->
+        val old = previous[group.id]
+        val oldApps = if (old?.isActive == true) old.selectedPackages.toSet() else emptySet()
+        val added = if (group.isActive) group.selectedPackages.filterNot(oldApps::contains).toSet()
+        else emptySet()
+        val longest = before.blockedAppGroups
+            .filter { other ->
+                other.id != group.id && other.isActive && !other.isPriority &&
+                    other.selectedPackages.any(added::contains)
+            }
+            .maxOfOrNull { it.unlockDelayMinutes(changeDelay) } ?: 0
+        val wait = if (longest > group.unlockDelayMinutes(changeDelay)) nowMs + longest * 60_000L else 0L
+        group.copy(unlockableAtMs = maxOf(old?.unlockableAtMs ?: 0L, wait))
+    })
+}

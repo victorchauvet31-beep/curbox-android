@@ -21,7 +21,9 @@ data class GroupBreak(
     val endsAtMs: Long = 0L,
     val wallDeadlineMs: Long = 0L,
     /** Breaks asked for together share this, and are started and cancelled together. */
-    val batchId: String = ""
+    val batchId: String = "",
+    /** An unlock also opens its apps in other groups, unlike turning a group off for a while. */
+    val opensSharedApps: Boolean = false
 ) {
     val batch: String get() = batchId.ifEmpty { id }
 
@@ -91,7 +93,7 @@ fun Settings.withBreaks(
     var waitMinutes = 0
     for ((groupId, packages) in targets) {
         val group = blockedAppGroups.find { it.id == groupId } ?: return null
-        if (wait == BreakWait.UNLOCK && !group.canBeUnlocked) return null
+        if (wait == BreakWait.UNLOCK && (!group.canBeUnlocked || group.unlockableAtMs > clockMs)) return null
         val isTaken = current.any { other ->
             other.groupId == groupId &&
                 (other.isWholeGroup || packages.isEmpty() || other.packages.any(packages::contains))
@@ -102,6 +104,13 @@ fun Settings.withBreaks(
             waitMinutes,
             if (wait == BreakWait.TURN_OFF) maxOf(changeDelayMinutes, delay) else delay
         )
+        // An app unlocked by itself waits as long as the slowest of all the groups holding it.
+        if (wait == BreakWait.UNLOCK) {
+            val apps = packages.filter { it != GroupBreak.WEBSITES }
+            blockedAppGroups
+                .filter { other -> other.isActive && other.selectedPackages.any(apps::contains) }
+                .forEach { waitMinutes = maxOf(waitMinutes, it.unlockDelayMinutes(changeDelayMinutes)) }
+        }
     }
     val startsNow = waitMinutes <= 0 && !settingsChangeDelayConfig2.isHeldByLock(isLocked)
     val added = targets.map { (groupId, packages) ->
@@ -111,7 +120,8 @@ fun Settings.withBreaks(
             packages = packages,
             durationMinutes = durationMinutes.coerceIn(GroupBreak.MIN_MINUTES, GroupBreak.MAX_MINUTES),
             readyAtMs = clockMs + waitMinutes * 60_000L,
-            batchId = batchId
+            batchId = batchId,
+            opensSharedApps = wait == BreakWait.UNLOCK
         )
         if (startsNow) groupBreak.start(clockMs, wallMs) else groupBreak
     }
@@ -134,6 +144,7 @@ fun Settings.startingBreaks(batch: String, clockMs: Long, wallMs: Long, isLocked
 fun appUnlockTargets(
     groups: List<AppGroup>,
     packageName: String,
+    nowMs: Long = 0L,
     isBlocking: (AppGroup) -> Boolean
 ): Map<String, List<String>>? {
     val holding = groups.filter { group ->
@@ -147,7 +158,7 @@ fun appUnlockTargets(
         priority.any(isBlocking) -> return null
         else -> normal
     }
-    return opened.takeIf { groupsToOpen -> groupsToOpen.any { !it.warningScreenConfig.hasUnlockTask } }
+    return opened.filter { it.unlockableAtMs <= nowMs }.takeIf { groupsToOpen -> groupsToOpen.any { !it.warningScreenConfig.hasUnlockTask } }
         ?.associate { it.id to listOf(packageName) }
 }
 

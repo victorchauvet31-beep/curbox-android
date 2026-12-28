@@ -73,7 +73,8 @@ class UnlockSheet : BottomSheetDialogFragment() {
         val icon: Drawable,
         /** What unlocking it opens, or null when it can't be unlocked by itself. */
         val targets: Map<String, List<String>>?,
-        val status: String
+        val status: String,
+        val isPinned: Boolean
     )
 
     private class Rows(
@@ -92,6 +93,8 @@ class UnlockSheet : BottomSheetDialogFragment() {
     private var activeGroups: List<AppGroup> = emptyList()
     private var changeDelayMinutes = 0
     private var unlockCounts: Map<String, Int> = emptyMap()
+    private var pinnedApps: List<String> = emptyList()
+    private var clockMs = 0L
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -102,6 +105,10 @@ class UnlockSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        load()
+    }
+
+    private fun load() {
         val context = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             val rows = try {
@@ -143,6 +150,8 @@ class UnlockSheet : BottomSheetDialogFragment() {
         activeGroups = settings.blockedAppGroups.upgradeLegacyAppGroupConfigs().filter { it.isActive }
         changeDelayMinutes = settings.changeDelayMinutes
         unlockCounts = settings.unlockCounts
+        pinnedApps = settings.pinnedUnlockApps
+        clockMs = settings.waitClock.now().timeMs
         val blocking = activeGroups
             .filter { isBlocking(it.withUnlockRule(changeDelayMinutes)) }
             .map { it.id }
@@ -150,7 +159,7 @@ class UnlockSheet : BottomSheetDialogFragment() {
         val apps = withContext(Dispatchers.IO) { appRows(context.packageManager, blocking) }
         val openable = activeGroups.filter { it.canBeUnlocked }
         return Rows(
-            openable.filter { it.selectedPackages.isNotEmpty() },
+            openable.filter { it.showInUnlock && it.selectedPackages.isNotEmpty() },
             apps,
             openable.filter { it.hasWebsites }
         )
@@ -165,16 +174,18 @@ class UnlockSheet : BottomSheetDialogFragment() {
             } catch (_: PackageManager.NameNotFoundException) {
                 return@mapNotNull null
             }
-            val targets = appUnlockTargets(activeGroups, packageName) { it.id in blocking }
+            val targets = appUnlockTargets(activeGroups, packageName, clockMs) { it.id in blocking }
             AppRow(
                 packageName,
                 packageManager.getApplicationLabel(info).toString(),
                 packageManager.getApplicationIcon(info),
                 targets,
-                if (targets != null) delayText(delayOf(targets)) else refusalText(packageName, blocking)
+                if (targets != null) delayText(delayOfApp(packageName)) else refusalText(packageName, blocking),
+                packageName in pinnedApps
             )
         }.sortedWith(
-            compareByDescending<AppRow> { unlockCounts[it.packageName] ?: 0 }
+            compareByDescending<AppRow> { it.isPinned }
+                .thenByDescending { unlockCounts[it.packageName] ?: 0 }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }
         )
     }
@@ -184,6 +195,8 @@ class UnlockSheet : BottomSheetDialogFragment() {
         holding.find { !it.canBeUnlocked }?.let { return getString(R.string.unlock_row_never, it.name) }
         holding.find { it.isPriority && it.id in blocking && holding.size > 1 }
             ?.let { return getString(R.string.unlock_row_priority, it.name) }
+        holding.filter { it.unlockableAtMs > clockMs }.minByOrNull { it.unlockableAtMs }
+            ?.let { return activationText(it) }
         return getString(R.string.unlock_row_group_only)
     }
 
@@ -194,9 +207,12 @@ class UnlockSheet : BottomSheetDialogFragment() {
         binding.tvGroupsHeader.isVisible = rows.groups.isNotEmpty()
         binding.tvAppsHeader.isVisible = rows.apps.isNotEmpty()
         binding.tvWebsitesHeader.isVisible = rows.websites.isNotEmpty()
+        binding.listGroups.removeAllViews()
+        binding.listApps.removeAllViews()
+        binding.listWebsites.removeAllViews()
 
         for (group in rows.groups) {
-            val item = addRow(binding.listGroups, group.name, groupText(group), canUnlock = true) {
+            val item = addRow(binding.listGroups, group.name, groupText(group), canUnlock = group.unlockableAtMs <= clockMs) {
                 unlockGroup(group, emptyList())
             }
             item.ivIcon.setImageResource(R.drawable.ic_app_blocker_aesthetic)
@@ -206,9 +222,26 @@ class UnlockSheet : BottomSheetDialogFragment() {
                 row.targets?.let(::unlockApp)
             }
             item.ivIcon.setImageDrawable(row.icon)
+            item.btnPin.isVisible = true
+            item.btnPin.setImageResource(if (row.isPinned) R.drawable.ic_pin else R.drawable.ic_pin_outline)
+            item.btnPin.contentDescription =
+                getString(if (row.isPinned) R.string.unlock_unpin else R.string.unlock_pin)
+            ImageViewCompat.setImageTintList(
+                item.btnPin,
+                ColorStateList.valueOf(
+                    MaterialColors.getColor(item.btnPin, com.google.android.material.R.attr.colorOnSurfaceVariant)
+                )
+            )
+            item.btnPin.setOnClickListener {
+                val context = requireContext().applicationContext
+                viewLifecycleOwner.lifecycleScope.launch {
+                    DataStoreManager(context).togglePinnedUnlockApp(row.packageName)
+                    load()
+                }
+            }
         }
         for (group in rows.websites) {
-            val item = addRow(binding.listWebsites, websiteSummary(group), groupText(group), canUnlock = true) {
+            val item = addRow(binding.listWebsites, websiteSummary(group), groupText(group), canUnlock = group.unlockableAtMs <= clockMs) {
                 unlockGroup(group, listOf(GroupBreak.WEBSITES))
             }
             item.ivIcon.setImageResource(R.drawable.baseline_public_24)
@@ -238,7 +271,8 @@ class UnlockSheet : BottomSheetDialogFragment() {
         if (canUnlock) {
             item.root.setOnClickListener { onUnlock() }
         } else {
-            item.root.alpha = 0.6f
+            item.ivIcon.alpha = 0.6f
+            item.tvName.alpha = 0.6f
         }
         list.addView(item.root)
         return item
@@ -248,11 +282,21 @@ class UnlockSheet : BottomSheetDialogFragment() {
         .filter { it.id in targets.keys }
         .maxOfOrNull { it.unlockDelayMinutes(changeDelayMinutes) } ?: 0
 
+    private fun delayOfApp(packageName: String): Int = activeGroups
+        .filter { group -> group.selectedPackages.any { it.trim() == packageName } }
+        .maxOfOrNull { it.unlockDelayMinutes(changeDelayMinutes) } ?: 0
+
+    private fun activationText(group: AppGroup): String = getString(
+        R.string.unlock_row_activating,
+        SettingsChangeDelayUtils.formatWait(group.unlockableAtMs - clockMs)
+    )
+
     private fun delayText(minutes: Int): String =
         if (minutes <= 0) getString(R.string.unlock_row_now)
         else getString(R.string.unlock_row_delay, SettingsChangeDelayUtils.formatWait(minutes * 60_000L))
 
     private fun groupText(group: AppGroup): String {
+        if (group.unlockableAtMs > clockMs) return activationText(group)
         val delay = delayText(group.unlockDelayMinutes(changeDelayMinutes))
         return if (group.warningScreenConfig.hasUnlockTask) getString(R.string.unlock_row_task, delay) else delay
     }
@@ -268,7 +312,9 @@ class UnlockSheet : BottomSheetDialogFragment() {
     }
 
     private fun unlock(targets: Map<String, List<String>>, checked: List<AppGroup>) {
-        val isDelayed = delayOf(targets) > 0
+        val delay = targets.values.flatten().filter { it != GroupBreak.WEBSITES }
+            .fold(delayOf(targets)) { longest, app -> maxOf(longest, delayOfApp(app)) }
+        val isDelayed = delay > 0
         passWarnings(checked.mapNotNull { warningFor(it, isDelayed) }) { askDuration(targets) }
     }
 
@@ -302,7 +348,8 @@ class UnlockSheet : BottomSheetDialogFragment() {
         TemporaryDisableDialog.show(
             this,
             getString(R.string.unlock_duration_title),
-            allowUntilEnabled = false
+            allowUntilEnabled = false,
+            isUnlock = true
         ) { minutes ->
             viewLifecycleOwner.lifecycleScope.launch {
                 if (viewModel.requestBreaks(targets, minutes.toInt(), BreakWait.UNLOCK)) {

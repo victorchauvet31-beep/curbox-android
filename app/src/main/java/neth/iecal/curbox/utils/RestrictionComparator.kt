@@ -181,6 +181,8 @@ object RestrictionComparator {
                 oldTask.isQrUnlockRequirementEnabled != newTask.isQrUnlockRequirementEnabled)
         ) return false
         if (o.isPriority && !n.isPriority) return false
+        // Offering the whole group again is another way to unlock it.
+        if (!o.showInUnlock && n.showInUnlock) return false
         if (!warningConfig(o.warningScreenConfig, n.warningScreenConfig)) return false
         val oldConfig = o.config ?: return false
         val newConfig = n.config ?: return false

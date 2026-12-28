@@ -22,6 +22,10 @@ data class AppGroup(
     val delayMinutes: Int = 0,
     /** An unlock asked for through another group does not open the apps of a priority group. */
     val isPriority: Boolean = false,
+    /** Whether the whole group is offered by the Unlock button. Its apps always are. */
+    val showInUnlock: Boolean = true,
+    /** Until then on [Settings.waitClock], it blocks but can't be unlocked. 0 when it can. */
+    val unlockableAtMs: Long = 0L,
     // Kept only so settings written by older versions can be migrated.
     @Deprecated("Use config")
     val blockingType: AppBlockingType = AppBlockingType.Usage, // "USAGE" or "TIME"

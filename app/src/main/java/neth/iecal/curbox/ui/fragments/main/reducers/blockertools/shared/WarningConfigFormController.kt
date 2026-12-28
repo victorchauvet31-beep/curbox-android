@@ -72,8 +72,7 @@ internal class WarningConfigFormController(
             warningChallengeOptions,
             displayOrder = listOf(
                 WarningUnlockSelectionMapper.EFFORT_INDEX,
-                WarningUnlockSelectionMapper.NO_EFFORT_INDEX,
-                WarningUnlockSelectionMapper.NEVER_UNLOCK_INDEX
+                WarningUnlockSelectionMapper.NO_EFFORT_INDEX
             ),
             onSelected = ::onChallengeSelected
         )
@@ -94,13 +93,17 @@ internal class WarningConfigFormController(
         }
 
         if (isNew) {
+            challengeChoices.select(WarningUnlockSelectionMapper.NO_EFFORT_INDEX)
             timeChoices.select(WarningUnlockSelectionMapper.FIXED_TIME_INDEX)
         } else {
             val selection = WarningUnlockSelectionMapper.fromConfig(
                 config,
                 isOnEachOpenEnabled
             )
-            challengeChoices.select(selection.challengeIndex)
+            // "Never" is no longer offered, so another choice has to be picked to save.
+            if (selection.challengeIndex != WarningUnlockSelectionMapper.NEVER_UNLOCK_INDEX) {
+                challengeChoices.select(selection.challengeIndex)
+            }
             when (selection.challengeIndex) {
                 WarningUnlockSelectionMapper.EFFORT_INDEX ->
                     // Tasks that are no longer offered keep working until another one is picked here.
@@ -160,14 +163,6 @@ internal class WarningConfigFormController(
 
         binding.warningMsgEdit.setText(WarningMessageText.format(config.message))
         binding.switchVibrateBrightness.isChecked = config.vibrateAndIncBrightness
-    }
-
-    /** Opens the form on a task that was just picked for the group. */
-    fun selectTask(task: Int) {
-        challengeChoices.select(WarningUnlockSelectionMapper.EFFORT_INDEX)
-        taskChoices.select(task)
-        timeChoices.select(WarningUnlockSelectionMapper.CHOOSE_TIME_INDEX)
-        refreshUnlockConfiguration(animate = false)
     }
 
     fun setupListeners(onSave: () -> Unit) {

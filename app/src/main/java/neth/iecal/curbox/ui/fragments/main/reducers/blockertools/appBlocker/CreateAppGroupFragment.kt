@@ -16,7 +16,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.WarningConfigFragment
-import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.WarningUnlockSelectionMapper
 import neth.iecal.curbox.CrashLogger
 import kotlinx.coroutines.flow.collectLatest
 import neth.iecal.curbox.Constants
@@ -24,14 +23,13 @@ import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.AppGroup
 import neth.iecal.curbox.data.models.AppGroupConfig
+import neth.iecal.curbox.data.models.GroupUnlockOptions
 import neth.iecal.curbox.databinding.FragmentCreateAppGroupBinding
 import neth.iecal.curbox.ui.activity.SelectAppsActivity
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
 import neth.iecal.curbox.utils.scheduleConflictsWith
 import neth.iecal.curbox.ui.openScreenOver
 import neth.iecal.curbox.utils.TemporaryDisableDialog
-import neth.iecal.curbox.data.models.SettingsChangeDelayConfig
-import androidx.core.view.isVisible
 import java.util.UUID
 
 class CreateAppGroupFragment : Fragment() {
@@ -64,6 +62,13 @@ class CreateAppGroupFragment : Fragment() {
 
     private var isDeleting = false
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val groupId = requireActivity().intent.getStringExtra("group_id") ?: arguments?.getString("group_id")
+        // A new group must not take over the choices of the group edited before it.
+        if (groupId == null && savedInstanceState == null) viewModel.unlockOptions = GroupUnlockOptions()
+    }
+
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
@@ -74,7 +79,6 @@ class CreateAppGroupFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding.switchDelay.setOnCheckedChangeListener { _, isOn -> binding.containerDelay.isVisible = isOn }
 
         var isEditing = false
         val groupId = requireActivity().intent.getStringExtra("group_id") ?: arguments?.getString("group_id")
@@ -123,13 +127,9 @@ class CreateAppGroupFragment : Fragment() {
                             viewModel.currentUsageConfig = config.usage
                         }
                         viewModel.warningScrnConfig = group.warningScreenConfig
-                        binding.switchDelay.isChecked = group.hasCustomDelay
-                        binding.containerDelay.isVisible = group.hasCustomDelay
-                        if (group.hasCustomDelay) {
-                            binding.inputDelayMinutes.setText(group.delayMinutes.toString())
-                        }
-                        showUnlockTask()
-                        binding.switchPriority.isChecked = group.isPriority
+                        viewModel.unlockOptions = GroupUnlockOptions(
+                            group.hasCustomDelay, group.delayMinutes, group.isPriority, group.showInUnlock
+                        )
                     }
                 }
             }
@@ -141,42 +141,13 @@ class CreateAppGroupFragment : Fragment() {
 
         binding.btnConfigureSchedule.setOnClickListener { openScheduleEditor() }
         binding.btnConfigureUsage.setOnClickListener { openUsageEditor() }
-        showUnlockTask()
-        binding.taskNone.setOnClickListener {
-            viewModel.warningScrnConfig = viewModel.warningScrnConfig.copy(
-                isQrUnlockRequirementEnabled = false,
-                qrKeys = emptyMap(),
-                isNfcUnlockRequirementEnabled = false,
-                nfcKeys = emptyMap(),
-                externalUnlockCondition = null
-            )
-        }
-        listOf(
-            binding.taskNfc to WarningUnlockSelectionMapper.NFC_INDEX,
-            binding.taskQr to WarningUnlockSelectionMapper.QR_INDEX,
-            binding.taskGoal to WarningUnlockSelectionMapper.EXTERNAL_INDEX
-        ).forEach { (button, task) ->
-            button.setOnClickListener {
-                // Only chosen once its tag, code or goal is saved on the warning screen setup.
-                showUnlockTask()
-                parentFragmentManager.openScreenOver(
-                    this,
-                    WarningConfigFragment.newInstance(
-                        viewModel.warningScrnConfig,
-                        "result_warning_config",
-                        supportsOnEachOpen = true,
-                        task = task
-                    )
-                )
-            }
-        }
-
         binding.configureWarningScreen.setOnClickListener {
             val configFragment = neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.WarningConfigFragment.newInstance(
                 viewModel.warningScrnConfig, 
                 "result_warning_config",
                 isNew = groupId == null,
-                supportsOnEachOpen = true
+                supportsOnEachOpen = true,
+                groupOptions = viewModel.unlockOptions
             )
             parentFragmentManager.openScreenOver(this, configFragment)
         }
@@ -186,7 +157,9 @@ class CreateAppGroupFragment : Fragment() {
             if (configStr != null) {
                 viewModel.warningScrnConfig =
                     Gson().fromJson(configStr, AppBlockerWarningScreenConfig::class.java)
-                showUnlockTask()
+                bundle.getString(WarningConfigFragment.RESULT_GROUP_OPTIONS)?.let {
+                    viewModel.unlockOptions = Gson().fromJson(it, GroupUnlockOptions::class.java)
+                }
             }
         }
         binding.fabSaveGroup.setOnClickListener {
@@ -236,13 +209,10 @@ class CreateAppGroupFragment : Fragment() {
             temporarilyDisabledUntilMs = targetExistingGroup?.temporarilyDisabledUntilMs ?: 0L,
             warningScreenConfig = viewModel.warningScrnConfig,
             autoAddNewApps = autoAddNewApps,
-            hasCustomDelay = binding.switchDelay.isChecked,
-            delayMinutes = if (binding.switchDelay.isChecked) {
-                minutesOf(binding.inputDelayMinutes.text)
-            } else {
-                0
-            },
-            isPriority = binding.switchPriority.isChecked,
+            hasCustomDelay = viewModel.unlockOptions.hasCustomDelay,
+            delayMinutes = viewModel.unlockOptions.delayMinutes,
+            isPriority = viewModel.unlockOptions.isPriority,
+            showInUnlock = viewModel.unlockOptions.showInUnlock,
             autoAddCheckedUntilMs =
                 if (autoAddNewApps && targetExistingGroup?.autoAddNewApps == true) targetExistingGroup.autoAddCheckedUntilMs
                 else System.currentTimeMillis()
@@ -389,20 +359,4 @@ class CreateAppGroupFragment : Fragment() {
             requireActivity().finish()
         }
     }
-
-    private fun showUnlockTask() {
-        val config = viewModel.warningScrnConfig
-        binding.unlockTask.check(
-            when {
-                config.isNfcUnlockRequirementEnabled -> R.id.task_nfc
-                config.isQrUnlockRequirementEnabled -> R.id.task_qr
-                config.externalUnlockCondition != null -> R.id.task_goal
-                else -> R.id.task_none
-            }
-        )
-    }
-
-    private fun minutesOf(text: CharSequence?): Int = (text?.toString()?.toLongOrNull() ?: 0L)
-        .coerceIn(0L, SettingsChangeDelayConfig.MAX_DELAY_MINUTES.toLong())
-        .toInt()
 }

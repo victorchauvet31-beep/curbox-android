@@ -1,7 +1,10 @@
 package neth.iecal.curbox.ui.fragments.main.reducers
 
 import android.content.Intent
+import android.text.format.DateUtils
 import android.widget.LinearLayout
+import androidx.core.view.isVisible
+import kotlinx.coroutines.delay
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -13,7 +16,7 @@ import neth.iecal.curbox.blockers.AppBlocker
 import neth.iecal.curbox.data.models.GroupBreak
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.startAfterWait
-import neth.iecal.curbox.ui.views.WaitingChangeView
+import neth.iecal.curbox.databinding.ItemUnlockBreakBinding
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.DelayPasswordDialog
 import neth.iecal.curbox.utils.LiveAndRequested
@@ -31,39 +34,76 @@ class UnlockList(
         val owner = fragment.viewLifecycleOwner
         owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                dataStore.liveAndRequested.collectLatest(::render)
+                dataStore.liveAndRequested.collectLatest { state ->
+                    val cards = render(state)
+                    while (cards.isNotEmpty()) {
+                        delay(1_000L)
+                        cards.forEach { it() }
+                    }
+                }
             }
         }
     }
 
-    private fun render(state: LiveAndRequested) {
+    /** Builds one card per unlock and returns what keeps its countdown current. */
+    private fun render(state: LiveAndRequested): List<() -> Unit> {
+        list.removeAllViews()
+        return state.live.appBreaks.groupBy { it.batch }.values.map { breaks ->
+            val card = ItemUnlockBreakBinding.inflate(fragment.layoutInflater, list, false)
+            val first = breaks.first()
+            card.tvName.text = names(state, breaks)
+            showIcon(card, breaks)
+            card.btnCancel.setOnClickListener { change { dataStore.cancelGroupBreak(first.batch) } }
+            list.addView(card.root)
+            val refresh = { refresh(card, state, breaks) }
+            refresh()
+            refresh
+        }
+    }
+
+    private fun refresh(card: ItemUnlockBreakBinding, state: LiveAndRequested, breaks: List<GroupBreak>) {
+        val first = breaks.first()
         val clockMs = state.live.waitClock.now().timeMs
         val wallMs = System.currentTimeMillis()
-        val batches = state.live.appBreaks
-            .filterNot { it.isOver(clockMs, wallMs) }
-            .groupBy { it.batch }
-            .values.toList()
-        list.removeAllViews()
-        for (breaks in batches) {
-            val view = fragment.layoutInflater.inflate(R.layout.item_unlock_break, list, false) as WaitingChangeView
-            val first = breaks.first()
-            view.showBreak(
-                first,
-                state.live,
-                state.isLocked,
-                names(state, breaks),
-                onStart = {
-                    val groups = state.live.blockedAppGroups.filter { group -> breaks.any { it.groupId == group.id } }
-                    gate.startAfterWait(groups) { change { dataStore.startGroupBreak(first.batch) } }
-                },
-                onCancel = { change { dataStore.cancelGroupBreak(first.batch) } },
-                onPassword = {
-                    DelayPasswordDialog.ask(fragment) { dataStore.skipWaitWithPassword(first.batch, it) }
-                },
-                showRunning = true
-            )
-            list.addView(view)
+        card.root.isVisible = !first.isOver(clockMs, wallMs)
+        val config = state.live.settingsChangeDelayConfig2
+        val isLocked = !first.isStarted && config.isHeldByLock(state.isLocked)
+        val waitMs = first.readyAtMs - clockMs
+        val isWaiting = !first.isStarted && !isLocked && waitMs > 0L
+        val isReady = !first.isStarted && !isLocked && waitMs <= 0L
+        card.tvState.setText(
+            when {
+                first.isStarted -> R.string.unlock_card_running
+                isLocked -> R.string.unlock_card_locked
+                isWaiting -> R.string.unlock_card_waiting
+                else -> R.string.unlock_card_ready
+            }
+        )
+        val shownMs = when {
+            first.isStarted -> first.remainingMs(clockMs, wallMs)
+            isWaiting -> waitMs
+            else -> first.durationMinutes * 60_000L
         }
+        card.tvCountdown.text = DateUtils.formatElapsedTime((shownMs + 999L) / 1000L)
+        card.btnCancel.setText(if (first.isStarted) R.string.break_stop else R.string.waiting_keep_on)
+        val canSkip = isWaiting && config.passwordHash.isNotEmpty()
+        card.btnStart.isVisible = isReady || canSkip
+        card.btnStart.setText(if (isReady) R.string.break_start else R.string.delay_password_use)
+        card.btnStart.setOnClickListener {
+            if (isReady) {
+                val groups = state.live.blockedAppGroups.filter { group -> breaks.any { it.groupId == group.id } }
+                gate.startAfterWait(groups) { change { dataStore.startGroupBreak(first.batch) } }
+            } else {
+                DelayPasswordDialog.ask(fragment) { dataStore.skipWaitWithPassword(first.batch, it) }
+            }
+        }
+    }
+
+    private fun showIcon(card: ItemUnlockBreakBinding, breaks: List<GroupBreak>) {
+        val app = breaks.flatMap { it.packages }.distinct().singleOrNull()
+        val icon = app?.let { runCatching { list.context.packageManager.getApplicationIcon(it) }.getOrNull() }
+        if (icon != null) card.ivIcon.setImageDrawable(icon)
+        else card.ivIcon.setImageResource(R.drawable.ic_app_blocker_aesthetic)
     }
 
     private fun names(state: LiveAndRequested, breaks: List<GroupBreak>): String {

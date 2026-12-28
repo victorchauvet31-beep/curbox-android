@@ -1,6 +1,7 @@
 package neth.iecal.curbox.ui.views
 
 import android.content.Context
+import android.text.format.DateUtils
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.util.AttributeSet
@@ -86,19 +87,16 @@ class WaitingChangeView @JvmOverloads constructor(
         details: String,
         onStart: () -> Unit,
         onCancel: () -> Unit,
-        onPassword: () -> Unit,
-        showRunning: Boolean = false
+        onPassword: () -> Unit
     ) {
         change = null
         removeCallbacks(tick)
-        breakState = groupBreak?.takeIf { showRunning || !it.isStarted }?.let { BreakState(it, settings, isLocked) }
+        breakState = groupBreak?.takeIf { !it.isStarted }?.let { BreakState(it, settings, isLocked) }
         isVisible = breakState != null
         if (breakState == null) return
         binding.textWaitingDetails.isVisible = details.isNotEmpty()
         binding.textWaitingDetails.text = details
-        binding.btnUndoWaiting.setText(
-            if (groupBreak?.isStarted == true) R.string.break_stop else R.string.waiting_keep_on
-        )
+        binding.btnUndoWaiting.setText(R.string.waiting_keep_on)
         binding.btnUndoWaiting.setOnClickListener { onCancel() }
         this.onStart = onStart
         this.onPassword = onPassword
@@ -109,22 +107,13 @@ class WaitingChangeView @JvmOverloads constructor(
         removeCallbacks(tick)
         val state = breakState ?: return
         val config = state.settings.settingsChangeDelayConfig2
-        if (state.groupBreak.isStarted) {
-            val left = state.groupBreak.remainingMs(state.settings.waitClock.now().timeMs, System.currentTimeMillis())
-            binding.btnStartBreak.isVisible = false
-            isVisible = left > 0L
-            binding.textWaiting.text =
-                context.getString(R.string.break_running, SettingsChangeDelayUtils.formatWait(left))
-            if (isAttachedToWindow && left > 0L) postDelayed(tick, (left - 1L) % 60_000L + 1L)
-            return
-        }
         val remaining = state.groupBreak.readyAtMs - state.settings.waitClock.now().timeMs
         val heldByLock = config.isHeldByLock(state.isLocked)
         val length = TimeTools.formatTimeForWidget(state.groupBreak.durationMinutes * 60_000L)
         binding.textWaiting.text = when {
             heldByLock -> context.getString(R.string.break_waiting_lock, length)
             remaining > 0L ->
-                context.getString(R.string.break_waiting, length, SettingsChangeDelayUtils.formatWait(remaining))
+                context.getString(R.string.break_waiting, length, DateUtils.formatElapsedTime((remaining + 999L) / 1000L))
             else -> context.getString(R.string.break_ready, length)
         }
         val canStart = !heldByLock && remaining <= 0L
@@ -133,7 +122,7 @@ class WaitingChangeView @JvmOverloads constructor(
         binding.btnStartBreak.setText(if (canStart) R.string.break_start else R.string.delay_password_use)
         binding.btnStartBreak.setOnClickListener { if (canStart) onStart?.invoke() else onPassword?.invoke() }
         if (isAttachedToWindow && !heldByLock && remaining > 0L) {
-            postDelayed(tick, (remaining - 1L) % 60_000L + 1L)
+            postDelayed(tick, 1_000L)
         }
     }
 

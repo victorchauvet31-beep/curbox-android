@@ -39,6 +39,7 @@
                 android:maxLines="2"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="16sp"
+                android:fontFamily="@font/inter"
                 android:textStyle="bold" />
 
             <TextView
@@ -46,8 +47,18 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="?attr/colorOnSurfaceVariant"
+                android:fontFamily="@font/inter"
                 android:textSize="13sp" />
         </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btn_pin"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:scaleType="center"
+            android:visibility="gone" />
 
         <ImageView
             android:id="@+id/iv_open"
