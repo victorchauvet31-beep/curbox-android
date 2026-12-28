@@ -257,5 +257,5 @@
     <string name="apk_waiting">APK files can be installed in %1$s</string>
     <string name="apk_open">APK files can be installed for %1$s more</string>
     <string name="images_switch">Web filter in Bare Browser</string>
-    <string name="images_switch_help">Bare blocks websites, images and videos with the rules set in Curbox. It can\\'t be turned off in the browser. While locked, the date and time can\\'t be changed.</string>
+    <string name="images_switch_help">Bare blocks websites, images and videos with the rules set in Curbox. It can\'t be turned off in the browser. While locked, the date and time can\'t be changed.</string>
 </resources>
