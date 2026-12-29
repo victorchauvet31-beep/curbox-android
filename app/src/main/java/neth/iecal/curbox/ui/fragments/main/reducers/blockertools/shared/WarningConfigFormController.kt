@@ -1,5 +1,6 @@
 package neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared
 
+import neth.iecal.curbox.data.models.GroupBreak
 import neth.iecal.curbox.data.models.ExternalUnlockCondition
 import android.content.Intent
 import android.transition.AutoTransition
@@ -170,12 +171,13 @@ internal class WarningConfigFormController(
             binding.fixedTimeInput,
             binding.fixedTimeInputLayout,
             minimumValue = 1L,
-            maximumValue = { Long.MAX_VALUE / 60_000L }
+            maximumValue = { GroupBreak.MAX_MINUTES.toLong() }
         )
         setupNumericInput(
             binding.proceedDelayInput,
             binding.proceedDelayInputLayout,
-            minimumValue = 0L
+            minimumValue = 0L,
+            maximumValue = { GroupBreak.MAX_MINUTES * 60L }
         )
         binding.proceedLimitSwitch.setOnCheckedChangeListener { _, isChecked ->
             TransitionManager.beginDelayedTransition(
@@ -257,7 +259,7 @@ internal class WarningConfigFormController(
         return AppBlockerWarningScreenConfig(
             message = WarningMessageText.parse(binding.warningMsgEdit.text.toString()),
 
-            timeInterval = numericInputValue(binding.fixedTimeInput) * 60_000L,
+            timeInterval = numericInputValue(binding.fixedTimeInput).coerceAtMost(GroupBreak.MAX_MINUTES.toLong()) * 60_000L,
             isDynamicIntervalSettingAllowed = flags.isDynamicIntervalSettingAllowed,
             isProceedDisabled = flags.isProceedDisabled,
             isWarningDialogHidden = false,
@@ -281,7 +283,8 @@ internal class WarningConfigFormController(
                 ""
             },
             focusGoalRequiredMinutes = numericInputValue(binding.focusGoalMinutesInput).toInt(),
-            proceedDelayInSecs = numericInputValue(binding.proceedDelayInput).toInt(),
+            proceedDelayInSecs = numericInputValue(binding.proceedDelayInput)
+                .coerceAtMost(GroupBreak.MAX_MINUTES * 60L).toInt(),
             vibrateAndIncBrightness = binding.switchVibrateBrightness.isChecked,
             proceedLimitEnabled = binding.proceedLimitSwitch.isChecked,
             allowedProceeds = numericInputValue(binding.allowedProceedsInput).toInt(),

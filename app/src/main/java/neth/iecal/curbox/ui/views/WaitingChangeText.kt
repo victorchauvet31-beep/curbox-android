@@ -20,6 +20,7 @@ import neth.iecal.curbox.data.models.Settings
 import neth.iecal.curbox.data.models.TimeInterval
 import neth.iecal.curbox.data.models.UiHiderConfig
 import neth.iecal.curbox.data.models.UiHiderScript
+import neth.iecal.curbox.data.models.WebsiteContent
 import neth.iecal.curbox.data.models.WebsiteListRef
 import neth.iecal.curbox.data.models.upgradeLegacyConfig
 import neth.iecal.curbox.hardcoded.allScripts
@@ -114,8 +115,35 @@ class WaitingChangeText(private val context: Context) {
             addPerDay(R.string.active_hours, { hours(oldConfig.schedule, it) }, { hours(newConfig.schedule, it) })
             addPerDay(R.string.usage_limit_title, { usageLimit(oldConfig.usage, it) }, { usageLimit(newConfig.usage, it) })
         }
+        addValue(R.string.waiting_unlock_delay, unlockDelay(before), unlockDelay(after))
+        addToggle(R.string.group_priority, before.isPriority, after.isPriority)
+        addToggle(R.string.group_show_in_unlock, before.showInUnlock, after.showInUnlock)
+        addToggle(R.string.group_block_screen, before.showsBlockScreen, after.showsBlockScreen)
+        addToggle(R.string.group_soft_block, before.isSoftBlock, after.isSoftBlock)
+        addValue(R.string.waiting_website_mode, websiteMode(before), websiteMode(after))
+        addValue(R.string.waiting_blocked_content, content(before), content(after))
+        addNames(R.string.waiting_ready_lists_removed, before.websiteCategories - after.websiteCategories.toSet())
+        addNames(R.string.waiting_ready_lists_added, after.websiteCategories - before.websiteCategories.toSet())
+        addNames(R.string.waiting_websites_allowed, after.websiteExceptions - before.websiteExceptions.toSet())
         addWarningScreen(before.warningScreenConfig, after.warningScreenConfig)
     }
+
+    private fun unlockDelay(group: AppGroup): String = when {
+        !group.hasCustomDelay -> context.getString(R.string.waiting_delay_from_settings)
+        else -> minutes(group.delayMinutes)
+    }
+
+    private fun websiteMode(group: AppGroup): String = context.getString(
+        if (group.allowsOnlyWebsites) R.string.websites_mode_allow else R.string.websites_mode_block
+    )
+
+    private fun content(group: AppGroup): String = context.getString(
+        when (group.blockedContent) {
+            WebsiteContent.VIDEOS -> R.string.website_content_videos
+            WebsiteContent.MEDIA -> R.string.website_content_media
+            else -> R.string.website_content_page
+        }
+    )
 
     fun grayscaleGroup(before: GrayscaleGroup, after: GrayscaleGroup): List<String> = buildList {
         addValue(R.string.group_name, before.groupName, after.groupName)

@@ -7,6 +7,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import neth.iecal.curbox.R
+import neth.iecal.curbox.data.models.GroupBreak
 
 object TemporaryDisableDialog {
     const val UNTIL_MANUALLY_ENABLED = -1L
@@ -26,11 +27,9 @@ object TemporaryDisableDialog {
         content.findViewById<View>(R.id.duration_until_enabled).visibility =
             if (allowUntilEnabled) View.VISIBLE else View.GONE
 
-        content.findViewById<View>(R.id.duration_2h).visibility = if (isUnlock) View.VISIBLE else View.GONE
-        if (isUnlock) {
-            content.findViewById<View>(R.id.duration_5m).visibility = View.GONE
-            choices.check(R.id.duration_15m)
-        }
+        content.findViewById<View>(R.id.duration_2h).visibility = View.VISIBLE
+        content.findViewById<View>(R.id.duration_5m).visibility = View.GONE
+        choices.check(R.id.duration_15m)
 
         choices.setOnCheckedChangeListener { _, checkedId ->
             customLayout.visibility =
@@ -57,7 +56,7 @@ object TemporaryDisableDialog {
                     else -> null
                 }
                 if (minutes == null ||
-                    (minutes != UNTIL_MANUALLY_ENABLED && minutes !in 1L..43_200L)
+                    (minutes != UNTIL_MANUALLY_ENABLED && minutes !in 1L..GroupBreak.MAX_MINUTES.toLong())
                 ) {
                     customLayout.error = fragment.getString(R.string.temporary_disable_invalid)
                 } else {

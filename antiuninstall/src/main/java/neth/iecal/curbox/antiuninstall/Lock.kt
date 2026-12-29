@@ -26,13 +26,13 @@ object Lock {
     private const val APK_OPEN_MS = 30 * 60_000L
 
     const val DEFAULT_APK_HOURS = 24
-    const val MAX_APK_HOURS = 720
+    const val MAX_APK_HOURS = 240
 
-    /** About three months. Only time with the phone on counts, so the real wait is longer still. */
-    const val MAX_WAIT_DAYS = 90
+    /** Short enough that a slip can't shut the phone for months. Only time with the phone on counts. */
+    const val MAX_WAIT_DAYS = 10
 
     /** A lost password can still unlock it by waiting this long, so no lock lasts forever. */
-    const val FORGOT_PASSWORD_DAYS = 90
+    const val FORGOT_PASSWORD_DAYS = 10
 
     private fun prefs(context: Context) = context.getSharedPreferences("lock", Context.MODE_PRIVATE)
 

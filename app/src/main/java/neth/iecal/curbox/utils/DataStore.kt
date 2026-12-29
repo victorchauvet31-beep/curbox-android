@@ -24,7 +24,6 @@ import kotlinx.coroutines.withContext
 import neth.iecal.curbox.CrashLogger
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.AppGroup
-import neth.iecal.curbox.data.models.splitMixedGroups
 import neth.iecal.curbox.data.models.GatedSettingsField
 import neth.iecal.curbox.data.models.GhostAppsConfig
 import neth.iecal.curbox.data.models.MissedUsageGap
@@ -152,28 +151,6 @@ private class ScheduledUsageConfigMigration(
     }.getOrNull()
 }
 
-/** Gives the websites of groups that also block apps a group of their own. */
-private class MixedGroupMigration(private val gson: Gson) : DataMigration<Settings> {
-    override suspend fun shouldMigrate(currentData: Settings): Boolean =
-        currentData.blockedAppGroups.splitMixedGroups() != currentData.blockedAppGroups
-
-    override suspend fun migrate(currentData: Settings): Settings {
-        val pending = currentData.settingsChangeDelayConfig2.pendingChanges.map { change ->
-            if (change.field != GatedSettingsField.APP_GROUPS.name) return@map change
-            val groups = runCatching {
-                gson.fromJson<List<AppGroup>>(change.newValueJson, object : TypeToken<List<AppGroup>>() {}.type)
-            }.getOrNull() ?: return@map change
-            change.copy(newValueJson = gson.toJson(groups.splitMixedGroups()))
-        }
-        return currentData.copy(
-            blockedAppGroups = currentData.blockedAppGroups.splitMixedGroups(),
-            settingsChangeDelayConfig2 = currentData.settingsChangeDelayConfig2.copy(pendingChanges = pending)
-        )
-    }
-
-    override suspend fun cleanUp() = Unit
-}
-
 /** Moves websites imported before lists existed out of settings, see [WebsiteLists]. */
 private class WebsiteListMigration(
     private val context: Context,
@@ -275,7 +252,6 @@ class DataStoreManager(private val context: Context) {
                     migrations = listOf(
                         ScheduledUsageConfigMigration(gson),
                         WebsiteListMigration(context.applicationContext, gson),
-                        MixedGroupMigration(Gson()),
                         OldUninstallLockMigration(context.applicationContext)
                     ),
                     produceFile = { File(context.applicationContext.filesDir, "datastore/settings.json") }
@@ -351,7 +327,7 @@ class DataStoreManager(private val context: Context) {
     }
 
     suspend fun updateAppGroups(groups: List<AppGroup>) {
-        val newGroups = groups.splitMixedGroups()
+        val newGroups = groups
         updateGated(GatedSettingsField.APP_GROUPS) { newGroups }
     }
 
@@ -953,7 +929,7 @@ class DataStoreManager(private val context: Context) {
         if (durationMinutes == TemporaryDisableDialog.UNTIL_MANUALLY_ENABLED) {
             TemporaryDisableDialog.UNTIL_MANUALLY_ENABLED
         } else {
-            System.currentTimeMillis() + durationMinutes.coerceIn(1L, 43_200L) * 60_000L
+            System.currentTimeMillis() + durationMinutes.coerceIn(1L, GroupBreak.MAX_MINUTES.toLong()) * 60_000L
         }
 
     private fun earliestTemporaryDisable(settings: Settings): Long? {

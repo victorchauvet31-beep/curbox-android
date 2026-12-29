@@ -60,7 +60,7 @@ data class GroupBreak(
         /** Stands in [packages] for the websites of a group. */
         const val WEBSITES = "web:"
         const val MIN_MINUTES = 1
-        const val MAX_MINUTES = 43_200
+        const val MAX_MINUTES = 14_400
     }
 }
 

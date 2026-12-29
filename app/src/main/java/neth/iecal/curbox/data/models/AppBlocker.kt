@@ -34,6 +34,8 @@ data class AppGroup(
     val websiteExceptions: List<String> = listOf(),
     /** Whether blocking shows the warning screen. Without it, the app or page just closes. */
     val showsBlockScreen: Boolean = false,
+    /** Never paused, so the apps keep working in the background. They are only kept off screen. */
+    val isSoftBlock: Boolean = false,
     /** Until then on [Settings.waitClock], it blocks but can't be unlocked. 0 when it can. */
     val unlockableAtMs: Long = 0L,
     // Kept only so settings written by older versions can be migrated.

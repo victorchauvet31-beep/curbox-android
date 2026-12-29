@@ -22,7 +22,7 @@ fun Context.appGroupDetails(group: AppGroup): String {
         getString(
             R.string.group_details_apps_and_websites,
             group.selectedPackages.size,
-            group.websiteCount
+            group.websiteCount + group.websiteCategories.size
         )
     }
     val schedule = group.config?.schedule ?: return contents

@@ -178,6 +178,7 @@ object RestrictionComparator {
         if (!within.websiteLists.map { it.id }.containsAll(kept.websiteLists.map { it.id })) return false
         // The screen may offer a way back in.
         if (!o.showsBlockScreen && n.showsBlockScreen) return false
+        if (!o.isSoftBlock && n.isSoftBlock) return false
         if (o.hasWebsites) {
             if (WebsiteContent.strictness(n.blockedContent) < WebsiteContent.strictness(o.blockedContent)) return false
             if (!n.websiteCategories.containsAll(o.websiteCategories)) return false

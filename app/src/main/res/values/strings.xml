@@ -1102,7 +1102,7 @@
     <string name="temporary_disable_custom">Custom minutes</string>
     <string name="temporary_disable_custom_hint">Minutes</string>
     <string name="temporary_disable_action">Disable temporarily</string>
-    <string name="temporary_disable_invalid">Enter a duration from 1 to 43,200 minutes.</string>
+    <string name="temporary_disable_invalid">Enter a duration from 1 to 14,400 minutes, which is 10 days.</string>
     <string name="temporary_disable_until">Temporarily disabled for %1$s</string>
     <string name="temporary_disable_until_manually_enabled">Disabled until you turn it back on</string>
 
@@ -2290,7 +2290,7 @@
     <string name="break_waiting_lock">Off for %1$s. Ready after you unlock the commitment lock.</string>
     <string name="break_ready">Ready. Off for %1$s once you start.</string>
     <string name="break_start">Start</string>
-    <string name="break_apps">Apps: %1$s</string>
+    <string name="break_apps">Only for: %1$s</string>
     <string name="break_group_back">Back on in %1$s</string>
     <string name="break_apps_back">%1$s open. Blocked again in %2$s</string>
     <string name="break_remove_title">How long should these apps be open?</string>
@@ -2340,10 +2340,6 @@
     <string name="site_blocked_done">This website is now allowed.</string>
     <string name="site_blocked_waiting">This change is waiting. You can see it in your app groups.</string>
     <string name="websites_to_block">WEBSITES</string>
-    <string name="website_group_create_title">Create Website Group</string>
-    <string name="group_kind_title">What should this group block?</string>
-    <string name="group_kind_apps">Apps</string>
-    <string name="group_kind_websites">Websites</string>
     <string name="group_details_websites_only">%1$d Websites</string>
     <string name="website_content_page">Page</string>
     <string name="website_content_videos">Videos</string>
@@ -2357,4 +2353,15 @@
     <string name="web_filter_connect">Connect Bare Browser</string>
     <string name="web_filter_no_browser">Bare Browser is not installed.</string>
     <string name="web_filter_connected">Bare Browser now blocks websites with your rules.</string>
+    <string name="usage_limit_off_with_websites">Usage limit is off with websites</string>
+    <string name="group_soft_block">Soft block</string>
+    <string name="group_soft_block_desc">Never pauses these apps, so they can keep working in the background. They still can\'t stay on your screen, in split screen or in a small window.</string>
+    <string name="waiting_unlock_delay">Unlock delay</string>
+    <string name="waiting_delay_from_settings">Same as settings</string>
+    <string name="waiting_website_mode">Website list</string>
+    <string name="waiting_blocked_content">Blocked on websites</string>
+    <string name="waiting_ready_lists_removed">Ready lists removed: %1$s</string>
+    <string name="waiting_ready_lists_added">Ready lists added: %1$s</string>
+    <string name="waiting_websites_allowed">Websites allowed: %1$s</string>
+    <string name="blocked_window_cover">Blocked by Curbox</string>
 </resources>

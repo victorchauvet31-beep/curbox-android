@@ -33,7 +33,8 @@ data class GroupUnlockOptions(
     val delayMinutes: Int = 0,
     val isPriority: Boolean = false,
     val showInUnlock: Boolean = true,
-    val showsBlockScreen: Boolean = false
+    val showsBlockScreen: Boolean = false,
+    val isSoftBlock: Boolean = false
 )
 
 /**

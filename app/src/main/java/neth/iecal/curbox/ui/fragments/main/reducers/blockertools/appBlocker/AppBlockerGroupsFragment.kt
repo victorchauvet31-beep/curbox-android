@@ -344,16 +344,9 @@ class AppBlockerGroupsFragment : Fragment() {
     }
 
     private fun openCreateGroup() {
-        val kinds = arrayOf(getString(R.string.group_kind_apps), getString(R.string.group_kind_websites))
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.group_kind_title)
-            .setItems(kinds) { _, which ->
-                startActivity(Intent(requireContext(), FragmentActivity::class.java).apply {
-                    putExtra("fragment", CreateAppGroupFragment.FRAGMENT_ID)
-                    putExtra(CreateAppGroupFragment.EXTRA_WEBSITES, which == 1)
-                })
-            }
-            .show()
+        startActivity(Intent(requireContext(), FragmentActivity::class.java).apply {
+            putExtra("fragment", CreateAppGroupFragment.FRAGMENT_ID)
+        })
     }
 
     private fun connectBrowser() {

@@ -119,6 +119,7 @@ class WarningConfigFragment : Fragment() {
             binding.switchPriority.isChecked = options.isPriority
             binding.switchShowInUnlock.isChecked = options.showInUnlock
             binding.switchBlockScreen.isChecked = options.showsBlockScreen
+            binding.switchSoftBlock.isChecked = options.isSoftBlock
         }
         binding.delayInputLayout.isVisible = binding.switchDelay.isChecked
     }
@@ -130,7 +131,8 @@ class WarningConfigFragment : Fragment() {
             .toInt(),
         isPriority = binding.switchPriority.isChecked,
         showInUnlock = binding.switchShowInUnlock.isChecked,
-        showsBlockScreen = binding.switchBlockScreen.isChecked
+        showsBlockScreen = binding.switchBlockScreen.isChecked,
+        isSoftBlock = binding.switchSoftBlock.isChecked
     )
 
     private fun saveConfig() {

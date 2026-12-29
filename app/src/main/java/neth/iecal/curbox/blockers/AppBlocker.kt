@@ -97,7 +97,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         val websitePatterns: CompiledKeywords,
         val warningConfig: AppBlockerWarningScreenConfig,
         val isPriority: Boolean = false,
-        val showsScreen: Boolean = true
+        val showsScreen: Boolean = true,
+        val isSoftBlock: Boolean = false
     )
 
     private val blockedAppsList = ConcurrentHashMap<String, MutableList<AppGroupEntry>>()
@@ -406,7 +407,8 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                             WebsiteLists.compile(service, group),
                             group.warningScreenConfig,
                             group.isPriority,
-                            group.showsScreenWhenBlocking
+                            group.showsScreenWhenBlocking,
+                            group.isSoftBlock
                         )
                         groupPackages.forEach { pkg ->
                             newBlockedAppsList.getOrPut(pkg) { mutableListOf() }.add(entry)
@@ -556,6 +558,14 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
         return usage >= getUsageLimitForToday(entry.config.usage) * 60_000L
     }
 
+    /** Whether a group keeps [packageName] off the screen right now. */
+    suspend fun isBlockedNow(packageName: String): Boolean {
+        val entries = blockedAppsList[packageName] ?: return false
+        if (AntiUninstallBridge.isCommitmentLock(service, packageName)) return false
+        val now = System.currentTimeMillis()
+        return entries.any { runningBreak(it.groupId, packageName) == null && isEntryBlocked(it, now) }
+    }
+
     /**
      * Called when the user taps an app that [LauncherSuspender] paused.
      * Shows the warning screen and returns true when one of the app's groups still blocks it.
@@ -592,7 +602,7 @@ class AppBlocker(private val launcherSuspender: LauncherSuspender? = null) : Bas
                             val schedule = entry.config.schedule
                             val change = schedule.activeWindow(now)?.endMs ?: schedule.nextChangeAfter(now)
                             if (change != null && change > now) nextCheck = minOf(nextCheck, change)
-                            if (isEntryBlocked(entry, now)) {
+                            if (!entry.isSoftBlock && isEntryBlocked(entry, now)) {
                                 packages += entry.groupPackages.filter { runningBreak(entry.groupId, it) == null }
                             }
                         }

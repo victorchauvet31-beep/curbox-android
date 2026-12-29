@@ -25,6 +25,7 @@ import neth.iecal.curbox.anti_stimulants.GrayScaleFilter
 import neth.iecal.curbox.anti_stimulants.MindfulMessage
 import neth.iecal.curbox.anti_stimulants.Nudges
 import neth.iecal.curbox.anti_stimulants.SipStretch
+import neth.iecal.curbox.blockers.WindowGuard
 import neth.iecal.curbox.blockers.AppBlocker
 import neth.iecal.curbox.blockers.FocusModeBlocker
 import neth.iecal.curbox.blockers.KeywordBlocker
@@ -47,6 +48,7 @@ class AppBlockerService : BaseBlockingService() {
 
     val launcherSuspender = LauncherSuspender()
     private val appBlocker: AppBlocker = AppBlocker(launcherSuspender)
+    private val windowGuard = WindowGuard(appBlocker)
     private val focusModeBlocker = FocusModeBlocker()
     private val autoDnd = AutoDnd()
     private val reelBlocker = ReelBlocker()
@@ -119,6 +121,7 @@ class AppBlockerService : BaseBlockingService() {
             webAppResolver.onEvent(event)
             launcherSuspender.suspendedPackageFor(event)?.let(::onSuspendedAppOpened)
             appBlocker.doAppBlockerCheck(event)
+            windowGuard.onEvent(event)
             grayScaleFilter.doGrayscaleCheck(event)
             focusModeBlocker.doFocusModeCheck(event)
             sipStretch.onEvent(event)
@@ -236,6 +239,7 @@ class AppBlockerService : BaseBlockingService() {
         launcherSuspender.setup(this)
         launcherSuspender.onEnabled = { appBlocker.refreshLauncherSuspension() }
         appBlocker.setupAppBlocker(this)
+        windowGuard.setup(this)
         focusModeBlocker.setupFocusMode(this)
         autoDnd.setup(this)
         reelBlocker.setupBlocker(this)
@@ -308,6 +312,7 @@ class AppBlockerService : BaseBlockingService() {
         cleanupFeature("focus mode") { focusModeBlocker.onDestroy() }
         cleanupFeature("auto DND") { autoDnd.stop() }
         cleanupFeature("reel blocker") { reelBlocker.removeReceivers() }
+        cleanupFeature("window guard") { windowGuard.onDestroy() }
         cleanupFeature("app blocker") { appBlocker.onDestroy() }
         cleanupFeature("keyword blocker") { keywordBlocker.removeReceivers() }
         cleanupFeature("web filter") { webFilterSender.onDestroy() }
