@@ -44,6 +44,7 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
     // Kept here instead of in fragment arguments because website lists can be very large.
     var selectedKeywords: LinkedHashSet<String> = linkedSetOf()
     var allowsOnlyWebsites = false
+    var groupIcon = ""
     var blockedContent = WebsiteContent.PAGE
     var websiteCategories: LinkedHashSet<String> = linkedSetOf()
     var websiteExceptions: LinkedHashSet<String> = linkedSetOf()

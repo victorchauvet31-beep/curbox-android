@@ -4,6 +4,15 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import neth.iecal.curbox.ui.views.GroupIcons
+import android.widget.TextView
+import android.widget.LinearLayout
+import android.widget.GridLayout
+import android.widget.EditText
+import android.view.Gravity
+import android.icu.text.BreakIterator
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +45,10 @@ import neth.iecal.curbox.utils.TemporaryDisableDialog
 import java.util.UUID
 
 class CreateAppGroupFragment : Fragment() {
+    private companion object {
+        val ICON_CHOICES = listOf("🎮", "📺", "💬", "🎵", "🛒", "📰", "💼", "📚", "😴", "⚽", "💰", "📱")
+    }
+
 
     companion object {
         const val FRAGMENT_ID = "create_app_group"
@@ -65,6 +78,76 @@ class CreateAppGroupFragment : Fragment() {
 
     private var isDeleting = false
 
+    private val iconImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val context = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) { runCatching { GroupIcons.save(context, uri) }.getOrNull() }
+            if (saved == null) {
+                Toast.makeText(context, R.string.group_icon_unreadable, Toast.LENGTH_SHORT).show()
+            } else {
+                setGroupIcon(saved)
+            }
+        }
+    }
+
+    private fun setGroupIcon(icon: String) {
+        viewModel.groupIcon = icon
+        showGroupIcon()
+    }
+
+    private fun showGroupIcon() {
+        val binding = _binding ?: return
+        binding.btnGroupIcon.iconTint = null
+        binding.btnGroupIcon.icon = GroupIcons.chosen(binding.root, viewModel.groupIcon)
+    }
+
+    private fun chooseIcon() {
+        val context = requireContext()
+        val density = resources.displayMetrics.density
+        val padding = (20 * density).toInt()
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padding, padding / 2, padding, 0)
+        }
+        val grid = GridLayout(context).apply { columnCount = 5 }
+        val input = EditText(context).apply { hint = getString(R.string.group_icon_any_emoji) }
+        val dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.group_icon)
+            .setView(content)
+            .setNeutralButton(R.string.group_icon_automatic) { _, _ -> setGroupIcon("") }
+            .setNegativeButton(R.string.group_icon_image) { _, _ -> iconImageLauncher.launch("image/*") }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                firstEmoji(input.text.toString())?.let { setGroupIcon(GroupIcons.EMOJI + it) }
+            }
+            .create()
+        val cell = (52 * density).toInt()
+        ICON_CHOICES.forEach { emoji ->
+            grid.addView(TextView(context).apply {
+                text = emoji
+                textSize = 28f
+                gravity = Gravity.CENTER
+                layoutParams = ViewGroup.LayoutParams(cell, cell)
+                setOnClickListener {
+                    setGroupIcon(GroupIcons.EMOJI + emoji)
+                    dialog.dismiss()
+                }
+            })
+        }
+        content.addView(grid)
+        content.addView(input)
+        dialog.show()
+    }
+
+    /** The first emoji typed, or null for plain text. */
+    private fun firstEmoji(text: String): String? {
+        val typed = text.trim()
+        if (typed.isEmpty() || Character.isLetter(typed.codePointAt(0))) return null
+        val characters = BreakIterator.getCharacterInstance().apply { setText(typed) }
+        val end = characters.next()
+        return if (end == BreakIterator.DONE) null else typed.substring(0, end)
+    }
+
     private val hasWebsites: Boolean
         get() = viewModel.allowsOnlyWebsites || viewModel.selectedKeywords.isNotEmpty() ||
             viewModel.websiteLists.isNotEmpty() || viewModel.websiteCategories.isNotEmpty()
@@ -72,6 +155,10 @@ class CreateAppGroupFragment : Fragment() {
     /** Time spent on a website can't be limited, since the browser blocks them by itself. */
     private fun showUsageLimitChoice() {
         binding.btnConfigureUsage.isEnabled = !hasWebsites
+        binding.btnConfigureUsage.alpha = if (hasWebsites) 0.38f else 1f
+        binding.btnConfigureUsage.setIconResource(
+            if (hasWebsites) R.drawable.baseline_lock_24 else R.drawable.ic_reducers
+        )
         binding.btnConfigureUsage.setText(
             if (hasWebsites) R.string.usage_limit_off_with_websites else R.string.configure_group_usage
         )
@@ -84,6 +171,7 @@ class CreateAppGroupFragment : Fragment() {
         if (groupId == null && savedInstanceState == null) {
             viewModel.unlockOptions = GroupUnlockOptions()
             viewModel.allowsOnlyWebsites = false
+            viewModel.groupIcon = ""
             viewModel.blockedContent = WebsiteContent.PAGE
             viewModel.websiteCategories = linkedSetOf()
             viewModel.websiteExceptions = linkedSetOf()
@@ -128,6 +216,8 @@ class CreateAppGroupFragment : Fragment() {
                         viewModel.selectedKeywords = group.selectedKeywords.toCollection(LinkedHashSet())
                         viewModel.websiteLists = group.websiteLists.toMutableList()
                         viewModel.allowsOnlyWebsites = group.allowsOnlyWebsites
+                        viewModel.groupIcon = group.icon
+                        showGroupIcon()
                         viewModel.blockedContent = group.blockedContent
                         viewModel.websiteCategories = LinkedHashSet(group.websiteCategories)
                         viewModel.websiteExceptions = LinkedHashSet(group.websiteExceptions)
@@ -163,6 +253,8 @@ class CreateAppGroupFragment : Fragment() {
             }
         }
 
+        binding.btnGroupIcon.setOnClickListener { chooseIcon() }
+        showGroupIcon()
         binding.btnSelectApps.setOnClickListener { openAppSelector() }
         binding.btnSelectWebsites.setOnClickListener { openWebsitesEditor() }
         updateWebsitesButton()
@@ -248,6 +340,7 @@ class CreateAppGroupFragment : Fragment() {
             showsBlockScreen = viewModel.unlockOptions.showsBlockScreen,
             isSoftBlock = viewModel.unlockOptions.isSoftBlock,
             allowsOnlyWebsites = viewModel.allowsOnlyWebsites,
+            icon = viewModel.groupIcon,
             autoAddCheckedUntilMs =
                 if (autoAddNewApps && targetExistingGroup?.autoAddNewApps == true) targetExistingGroup.autoAddCheckedUntilMs
                 else System.currentTimeMillis()

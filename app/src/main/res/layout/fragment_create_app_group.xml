@@ -68,6 +68,18 @@
                     android:inputType="textCapWords" />
             </com.google.android.material.textfield.TextInputLayout>
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_group_icon"
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:layout_marginBottom="24dp"
+                android:text="@string/group_icon"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                app:backgroundTint="?attr/colorSurfaceContainer"
+                app:cornerRadius="16dp"
+                app:iconSize="28dp"
+                app:iconTint="@null" />
+
             <TextView
                 android:id="@+id/tv_blocked_section"
                 android:layout_width="wrap_content"

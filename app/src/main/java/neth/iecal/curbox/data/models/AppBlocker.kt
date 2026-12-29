@@ -38,6 +38,8 @@ data class AppGroup(
     val isSoftBlock: Boolean = false,
     /** Until then on [Settings.waitClock], it blocks but can't be unlocked. 0 when it can. */
     val unlockableAtMs: Long = 0L,
+    /** The picture the user chose: "emoji:" or "file:" and its value. Empty for the automatic one. */
+    val icon: String = "",
     // Kept only so settings written by older versions can be migrated.
     @Deprecated("Use config")
     val blockingType: AppBlockingType = AppBlockingType.Usage, // "USAGE" or "TIME"

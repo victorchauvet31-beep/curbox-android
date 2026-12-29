@@ -3,10 +3,6 @@ package neth.iecal.curbox.ui.fragments.main.reducers
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -49,6 +45,7 @@ import neth.iecal.curbox.databinding.ItemUnlockRowBinding
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.appBlocker.AppBlockerSettingViewModel
 import neth.iecal.curbox.ui.fragments.main.reducers.blockertools.shared.DisableWarningGate
 import neth.iecal.curbox.utils.TemporaryDisableDialog
+import neth.iecal.curbox.ui.views.GroupIcons
 import neth.iecal.curbox.utils.SettingsChangeDelayUtils
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.activeWindow
@@ -163,7 +160,11 @@ class UnlockFragment : Fragment() {
         val openable = activeGroups.filter { it.canBeUnlocked }
         return Rows(
             openable.filter { it.showInUnlock && (it.selectedPackages.isNotEmpty() || it.hasWebsites) }
-                .map { it to groupIcon(it, icons) },
+                .map { group ->
+                    group to GroupIcons.of(binding.root, group) { pkg ->
+                        icons[pkg] ?: runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull()
+                    }
+                },
             apps
         )
     }
@@ -192,40 +193,6 @@ class UnlockFragment : Fragment() {
                 .thenByDescending { unlockCounts[it.packageName] ?: 0 }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }
         )
-    }
-
-    /**
-     * The group's first three apps and how many more there are, in the space of one icon. Null
-     * for a group with no installed app.
-     */
-    private fun groupIcon(group: AppGroup, icons: Map<String, Drawable>): Drawable? {
-        val apps = group.selectedPackages.map(String::trim).distinct().mapNotNull(icons::get)
-        if (apps.size <= 1) return apps.firstOrNull()
-        val size = (40 * resources.displayMetrics.density).toInt()
-        val cell = size / 2
-        val gap = cell / 12
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        apps.take(3).forEachIndexed { index, icon ->
-            val left = index % 2 * cell
-            val top = index / 2 * cell
-            // The same drawable is on the app's own row, so draw a copy of it.
-            val copy = icon.constantState?.newDrawable()?.mutate() ?: icon
-            copy.setBounds(left + gap, top + gap, left + cell - gap, top + cell - gap)
-            copy.draw(canvas)
-        }
-        if (apps.size > 3) {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textAlign = Paint.Align.CENTER
-                textSize = cell * 0.55f
-                color = MaterialColors.getColor(
-                    binding.root, com.google.android.material.R.attr.colorOnSurfaceVariant
-                )
-            }
-            val baseline = cell * 1.5f - (paint.ascent() + paint.descent()) / 2
-            canvas.drawText("+${apps.size - 3}", cell * 1.5f, baseline, paint)
-        }
-        return BitmapDrawable(resources, bitmap)
     }
 
     private fun refusalText(packageName: String, blocking: Set<String>): String {

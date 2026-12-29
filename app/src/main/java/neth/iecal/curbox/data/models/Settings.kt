@@ -56,6 +56,8 @@ data class Settings(
     val unlockCounts: Map<String, Int> = emptyMap(),
     /** Apps kept at the top of the Unlock button's list. */
     val pinnedUnlockApps: List<String> = emptyList(),
+    /** The latest things that happened to waiting changes, newest first. */
+    val changeHistory: List<ChangeLogEntry> = emptyList(),
     val appBreaks: List<GroupBreak> = listOf(),
     /** Measures the settings change delay. */
     val waitClock: WaitClock = WaitClock()

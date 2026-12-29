@@ -2364,4 +2364,13 @@
     <string name="waiting_ready_lists_added">Ready lists added: %1$s</string>
     <string name="waiting_websites_allowed">Websites allowed: %1$s</string>
     <string name="blocked_window_cover">Blocked by Curbox</string>
+    <string name="group_icon">Group icon</string>
+    <string name="group_icon_automatic">Automatic</string>
+    <string name="group_icon_image">My image</string>
+    <string name="group_icon_any_emoji">Or type any emoji</string>
+    <string name="group_icon_unreadable">That picture can not be read</string>
+    <string name="change_history_header">History</string>
+    <string name="change_history_requested">Asked</string>
+    <string name="change_history_applied">Started</string>
+    <string name="change_history_cancelled">Cancelled</string>
 </resources>

@@ -20,6 +20,7 @@ import neth.iecal.curbox.databinding.ItemUnlockBreakBinding
 import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.utils.DelayPasswordDialog
 import neth.iecal.curbox.utils.LiveAndRequested
+import neth.iecal.curbox.ui.views.GroupIcons
 
 /** The one place that lists every unlock that waits, is ready to start, or is running. */
 class UnlockList(
@@ -52,7 +53,7 @@ class UnlockList(
             val card = ItemUnlockBreakBinding.inflate(fragment.layoutInflater, list, false)
             val first = breaks.first()
             card.tvName.text = names(state, breaks)
-            showIcon(card, breaks)
+            showIcon(card, state, breaks)
             card.btnCancel.setOnClickListener { change { dataStore.cancelGroupBreak(first.batch) } }
             list.addView(card.root)
             val refresh = { refresh(card, state, breaks) }
@@ -99,10 +100,16 @@ class UnlockList(
         }
     }
 
-    private fun showIcon(card: ItemUnlockBreakBinding, breaks: List<GroupBreak>) {
+    private fun showIcon(card: ItemUnlockBreakBinding, state: LiveAndRequested, breaks: List<GroupBreak>) {
         val app = breaks.flatMap { it.packages }.distinct().singleOrNull()
         val icon = app?.let { runCatching { list.context.packageManager.getApplicationIcon(it) }.getOrNull() }
-        if (icon != null) card.ivIcon.setImageDrawable(icon)
+        val group = state.live.blockedAppGroups.find { it.id == breaks.first().groupId }
+        val picture = group?.let { GroupIcons.chosen(card.root, it.icon) } ?: icon ?: group?.let {
+            GroupIcons.of(card.root, it) { pkg ->
+                runCatching { list.context.packageManager.getApplicationIcon(pkg) }.getOrNull()
+            }
+        }
+        if (picture != null) card.ivIcon.setImageDrawable(picture)
         else card.ivIcon.setImageResource(R.drawable.ic_app_blocker_aesthetic)
     }
 

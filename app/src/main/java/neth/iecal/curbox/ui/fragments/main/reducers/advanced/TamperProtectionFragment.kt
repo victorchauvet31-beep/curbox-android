@@ -42,6 +42,8 @@ import neth.iecal.curbox.BuildConfig
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.GatedSettingsField
 import neth.iecal.curbox.data.models.PendingSettingsChange
+import neth.iecal.curbox.data.models.ChangeLogEntry
+import android.text.format.DateUtils
 import neth.iecal.curbox.data.models.SettingsChangeDelayConfig
 import neth.iecal.curbox.data.models.WaitClock
 import neth.iecal.curbox.databinding.FragmentTamperProtectionBinding
@@ -158,6 +160,7 @@ class TamperProtectionFragment : Fragment() {
                 launch {
                     dataStore.settings.collect { settings ->
                         waitClock = settings.waitClock
+                        showHistory(settings.changeHistory)
                         liveDelay = settings.settingsChangeDelayConfig2
                         binding.btnDelayPassword.setText(
                             if (liveDelay.passwordHash.isEmpty()) R.string.delay_password_set
@@ -359,6 +362,26 @@ class TamperProtectionFragment : Fragment() {
         val now = waitNowMs()
         if (liveDelay.isHeldByLock(isLocked) || pendingChanges.none { it.appliesAtMs <= now }) return
         viewLifecycleOwner.lifecycleScope.launch { dataStore.applyDuePendingChanges() }
+    }
+
+    private fun showHistory(history: List<ChangeLogEntry>) {
+        binding.groupHistory.isVisible = history.isNotEmpty()
+        val context = requireContext()
+        binding.textHistory.text = history.joinToString("\n\n") { entry ->
+            val date = DateUtils.formatDateTime(
+                context, entry.atMs,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
+            )
+            val event = getString(
+                when (entry.event) {
+                    ChangeLogEntry.APPLIED -> R.string.change_history_applied
+                    ChangeLogEntry.CANCELLED -> R.string.change_history_cancelled
+                    else -> R.string.change_history_requested
+                }
+            )
+            val field = SettingsChangeDelayUtils.fieldLabel(context, entry.field)
+            listOf("$date: $event", field, entry.details).filter { it.isNotEmpty() }.joinToString("\n")
+        }
     }
 
     private fun cancelPending(change: PendingSettingsChange) {

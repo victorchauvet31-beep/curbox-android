@@ -4,6 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import neth.iecal.curbox.ui.views.GroupIcons
+import androidx.core.view.isVisible
+import android.widget.ImageView
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
@@ -148,6 +151,7 @@ class AppBlockerGroupsFragment : Fragment() {
             val tvRemaining: TextView = view.findViewById(R.id.tv_group_remaining)
             val switchActive: SwitchMaterial = view.findViewById(R.id.switch_group_active)
             val waitingChanges: ViewGroup = view.findViewById(R.id.waiting_changes)
+            val ivIcon: ImageView = view.findViewById(R.id.iv_group_icon)
             val waitingBreak: WaitingChangeView = view.findViewById(R.id.waiting_break)
         }
 
@@ -161,6 +165,9 @@ class AppBlockerGroupsFragment : Fragment() {
             val item = getItem(position)
             val group = item.group
             holder.tvName.text = group.name
+            val picture = GroupIcons.chosen(holder.itemView, group.icon)
+            holder.ivIcon.setImageDrawable(picture)
+            holder.ivIcon.isVisible = picture != null
 
             holder.tvDetails.text = requireContext().appGroupDetails(group)
 

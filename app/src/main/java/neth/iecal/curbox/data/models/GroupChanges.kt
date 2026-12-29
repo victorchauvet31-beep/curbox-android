@@ -30,17 +30,20 @@ fun stageGroupChanges(
     isSameOrStricter: (old: List<AppGroup>, new: List<AppGroup>) -> Boolean,
     waitMinutes: (candidate: List<AppGroup>) -> Int
 ): StagedGroups {
-    var newLive = live
-    val newSteps = steps.toMutableList()
+    // A new picture opens nothing, so it never waits, and waiting changes take it too.
+    val icons = wanted.associate { it.id to it.icon }
+    fun AppGroup.repainted() = icons[id]?.let { if (it == icon) this else copy(icon = it) } ?: this
+    var newLive = live.map { it.repainted() }
+    val newSteps = steps.map { it.copy(group = it.group?.repainted()) }.toMutableList()
     var addedWaitMs: Long? = null
     for (id in (requested + wanted).map { it.id }.distinct()) {
-        val before = requested.find { it.id == id }
+        val before = requested.find { it.id == id }?.repainted()
         val next = wanted.find { it.id == id }
         if (before == next) continue
-        val candidate = live.withGroup(id, next)
+        val candidate = newLive.withGroup(id, next)
         val wait = waitMinutes(candidate)
         if ((wait <= 0 && !isHeldByLock) ||
-            isSameOrStricter(listOfNotNull(live.find { it.id == id }), listOfNotNull(next))
+            isSameOrStricter(listOfNotNull(newLive.find { it.id == id }), listOfNotNull(next))
         ) {
             newLive = newLive.withGroup(id, next)
             newSteps.removeAll { it.groupId == id }

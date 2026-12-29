@@ -31,6 +31,9 @@ import neth.iecal.curbox.data.models.KeywordBlocker
 import neth.iecal.curbox.data.models.ManualFocusGroup
 import neth.iecal.curbox.data.models.PendingSettingsChange
 import neth.iecal.curbox.data.models.GroupStep
+import neth.iecal.curbox.ui.views.WaitingChangeText
+import neth.iecal.curbox.data.models.withHistory
+import neth.iecal.curbox.data.models.ChangeLogEntry
 import neth.iecal.curbox.data.models.stageGroupChanges
 import neth.iecal.curbox.data.models.withGroup
 import neth.iecal.curbox.data.models.PomodoroPhase
@@ -385,12 +388,13 @@ class DataStoreManager(private val context: Context) {
     suspend fun undoWaitingAppGroup(groupId: String, requestedAtMs: Long = 0L) {
         settingsDataStore.updateData { current ->
             val config = current.settingsChangeDelayConfig2
-            current.copy(settingsChangeDelayConfig2 = config.copy(
+            val undone = current.copy(settingsChangeDelayConfig2 = config.copy(
                 pendingChanges = config.pendingChanges.filterNot {
                     it.field == GatedSettingsField.APP_GROUPS.name && it.groupId == groupId &&
                         it.requestedAtMs >= requestedAtMs
                 }
             ))
+            undone.logged(current, ChangeLogEntry.CANCELLED)
         }
         schedulePendingChanges()
     }
@@ -999,7 +1003,7 @@ class DataStoreManager(private val context: Context) {
                 pendingChanges = config.pendingChanges.filterNot { p ->
                     p.field == fieldName && (expectedAppliesAtMs == null || p.appliesAtMs == expectedAppliesAtMs)
                 }
-            ))
+            )).logged(it, ChangeLogEntry.CANCELLED)
         }
         schedulePendingChanges()
     }
@@ -1022,7 +1026,7 @@ class DataStoreManager(private val context: Context) {
                 ),
                 appBreaks = settings.appBreaks.map { it.copy(readyAtMs = 0L) },
                 blockedAppGroups = settings.blockedAppGroups.map { it.copy(unlockableAtMs = 0L) }
-            )
+            ).logged(current, ChangeLogEntry.APPLIED)
         }
         schedulePendingChanges()
     }
@@ -1057,7 +1061,7 @@ class DataStoreManager(private val context: Context) {
                 }
                 settings.restoreExpiredTemporaryDisables(System.currentTimeMillis()).copy(
                     settingsChangeDelayConfig2 = settings.settingsChangeDelayConfig2.copy(pendingChanges = waiting)
-                )
+                ).logged(current, ChangeLogEntry.APPLIED)
             }
         }
         schedulePendingChanges()
@@ -1103,7 +1107,7 @@ class DataStoreManager(private val context: Context) {
                 val wanted = computeNewValue(overlayPendingChanges(current)) as List<AppGroup>
                 val (result, addedWaitMs) = current.requestingGroups(wanted, isLocked)
                 waitMs = addedWaitMs
-                return@updateData result
+                return@updateData result.logged(current, ChangeLogEntry.CANCELLED)
             }
             val newValueJson = gson.toJson(computeNewValue(overlayPendingChanges(current)))
             val proposed = withFieldValue(current, field, newValueJson) ?: return@updateData current
@@ -1123,7 +1127,7 @@ class DataStoreManager(private val context: Context) {
                 waitMs = existingPending.appliesAtMs - clock.timeMs
                 return@updateData current
             }
-            if (isGateOpen || RestrictionComparator.isSameOrStricter(field, current, proposed, isLocked)) {
+            val gated = if (isGateOpen || RestrictionComparator.isSameOrStricter(field, current, proposed, isLocked)) {
                 lockGated = false
                 val proposedDelayConfig = proposed.settingsChangeDelayConfig2
                 proposed.copy(settingsChangeDelayConfig2 = proposedDelayConfig.copy(
@@ -1151,6 +1155,7 @@ class DataStoreManager(private val context: Context) {
                     )
                 )
             }
+            gated.logged(current, ChangeLogEntry.CANCELLED)
         }
         schedulePendingChanges()
         // An edit that keeps the timer makes nothing new wait, so there is nothing to announce.
@@ -1196,6 +1201,29 @@ class DataStoreManager(private val context: Context) {
         val groups = settings.blockedAppGroups.withGroup(change.groupId, decodeGroups(change.newValueJson)?.firstOrNull())
         return withFieldValue(settings, field, gson.toJson(groups))
     }
+
+    private fun Settings.logged(before: Settings, ended: String): Settings =
+        withHistory(before, ended, System.currentTimeMillis()) { describeChange(before, it) }
+
+    /** For a group, its name and what the change does to it. Never fails a write. */
+    private fun describeChange(before: Settings, change: PendingSettingsChange): String = runCatching {
+        if (change.field != GatedSettingsField.APP_GROUPS.name || change.groupId.isEmpty()) return@runCatching ""
+        var previous = before.blockedAppGroups.find { it.id == change.groupId }
+        for (step in before.settingsChangeDelayConfig2.pendingChanges) {
+            if (step.key == change.key) break
+            if (step.field == change.field && step.groupId == change.groupId) {
+                previous = decodeGroups(step.newValueJson)?.firstOrNull() ?: previous
+            }
+        }
+        val next = decodeGroups(change.newValueJson)?.firstOrNull()
+        val lines = when {
+            next == null -> listOf(context.getString(R.string.waiting_effect_delete))
+            previous == null -> emptyList()
+            previous.isActive && !next.isActive -> listOf(context.getString(R.string.waiting_effect_turn_off))
+            else -> WaitingChangeText(context).appGroup(previous, next)
+        }
+        (listOfNotNull(next?.name ?: previous?.name) + lines).joinToString("\n")
+    }.getOrDefault("")
 
     private fun decodeGroups(json: String): List<AppGroup>? = runCatching {
         gson.fromJson<List<AppGroup>>(json, object : TypeToken<List<AppGroup>>() {}.type)
