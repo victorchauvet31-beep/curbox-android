@@ -41,7 +41,7 @@ data class PendingSettingsChange(
     val groupId: String = ""
 ) {
     /** Names this very change among all the waiting ones. */
-    val key: String get() = if (groupId.isEmpty()) field else "$field|$groupId|$requestedAtMs"
+    val key: String get() = if (groupId.isEmpty()) this.field else "${this.field}|$groupId|$requestedAtMs"
 }
 
 /**
