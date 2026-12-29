@@ -68,7 +68,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        OneTimeUnlock.run(this)
         // Android 10 and older can't stop Curbox from being force stopped or cleared.
         binding.intro.setText(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) R.string.intro else R.string.intro_old_android
