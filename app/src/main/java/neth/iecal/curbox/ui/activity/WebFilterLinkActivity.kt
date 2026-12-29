@@ -28,6 +28,12 @@ class WebFilterLinkActivity : AppCompatActivity() {
     private fun handle() {
         val link = intent.data ?: return
         when (link.host) {
+            // Sends the rules again. Anything can open this, which only sends the browser the real rules.
+            "connect" -> {
+                WebFilter.enable(this)
+                packageManager.getLaunchIntentForPackage(WebFilter.BROWSER)?.let(::startActivity)
+            }
+
             "paired" -> if (WebFilter.confirmPaired(this, link.getQueryParameter("proof"))) {
                 Toast.makeText(this, R.string.web_filter_connected, Toast.LENGTH_LONG).show()
             }

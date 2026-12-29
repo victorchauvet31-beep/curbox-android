@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Curbox web filter",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "Blocks websites, images and videos with the rules set in Curbox.",
   "permissions": ["declarativeNetRequest", "declarativeNetRequestWithHostAccess", "storage", "unlimitedStorage", "webNavigation", "tabs", "alarms", "scripting"],
   "host_permissions": ["<all_urls>"],

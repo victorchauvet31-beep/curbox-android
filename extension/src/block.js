@@ -14,12 +14,19 @@ async function show() {
   const info = await chrome.runtime.sendMessage({ type: 'info', url });
   if (info.waiting) {
     $('title').textContent = 'Waiting for Curbox';
-    $('note').textContent = 'In Curbox, open the menu of the groups screen and tap Connect Bare Browser.';
+    $('note').textContent = 'This browser needs the rules from Curbox.';
     $('note').hidden = false;
     $('allow').hidden = true;
+    $('connect').hidden = false;
+    // Tried once by itself. The browser may hold it back, and then the button does it.
+    if (!sessionStorage.getItem('asked')) {
+      sessionStorage.setItem('asked', '1');
+      location.href = $('connect').href;
+    }
     return;
   }
   paint(info.theme);
+  $('connect').hidden = true;
   // Unlocked, allowed or out of its hours: show the page again.
   if (!info.blocked) {
     if (/^https?:/.test(url)) location.replace(url);
