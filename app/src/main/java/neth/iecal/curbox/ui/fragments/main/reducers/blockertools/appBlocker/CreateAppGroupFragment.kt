@@ -45,13 +45,9 @@ import neth.iecal.curbox.utils.TemporaryDisableDialog
 import java.util.UUID
 
 class CreateAppGroupFragment : Fragment() {
-    private companion object {
-        val ICON_CHOICES = listOf("🎮", "📺", "💬", "🎵", "🛒", "📰", "💼", "📚", "😴", "⚽", "💰", "📱")
-    }
-
-
     companion object {
         const val FRAGMENT_ID = "create_app_group"
+        private val ICON_CHOICES = listOf("🎮", "📺", "💬", "🎵", "🛒", "📰", "💼", "📚", "😴", "⚽", "💰", "📱")
     }
 
     private var _binding: FragmentCreateAppGroupBinding? = null
