@@ -260,7 +260,7 @@ internal class WarningConfigFormController(
             message = WarningMessageText.parse(binding.warningMsgEdit.text.toString()),
 
             timeInterval = numericInputValue(binding.fixedTimeInput).coerceAtMost(GroupBreak.MAX_MINUTES.toLong()) * 60_000L,
-            isDynamicIntervalSettingAllowed = flags.isDynamicIntervalSettingAllowed,
+            isDynamicIntervalSettingAllowed = true,
             isProceedDisabled = flags.isProceedDisabled,
             isWarningDialogHidden = false,
             isQrUnlockRequirementEnabled = flags.isQrUnlockRequirementEnabled,

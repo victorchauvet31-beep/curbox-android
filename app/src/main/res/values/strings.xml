@@ -2373,4 +2373,5 @@
     <string name="change_history_requested">Asked</string>
     <string name="change_history_applied">Started</string>
     <string name="change_history_cancelled">Cancelled</string>
+    <string name="change_history_empty">Nothing yet</string>
 </resources>

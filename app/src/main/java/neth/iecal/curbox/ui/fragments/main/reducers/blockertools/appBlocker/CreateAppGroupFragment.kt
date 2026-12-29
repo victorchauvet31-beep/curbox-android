@@ -92,10 +92,20 @@ class CreateAppGroupFragment : Fragment() {
         showGroupIcon()
     }
 
+    /** The icon as it will look: the chosen one, or the one made from what is selected. */
     private fun showGroupIcon() {
         val binding = _binding ?: return
-        binding.btnGroupIcon.iconTint = null
-        binding.btnGroupIcon.icon = GroupIcons.chosen(binding.root, viewModel.groupIcon)
+        val context = binding.root.context
+        val group = AppGroup(
+            selectedPackages = selectedApps.toList(),
+            selectedKeywords = viewModel.selectedKeywords.toList(),
+            icon = viewModel.groupIcon
+        )
+        val picture = GroupIcons.of(binding.root, group) { pkg ->
+            runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull()
+        }
+        if (picture != null) binding.ivGroupIconPreview.setImageDrawable(picture)
+        else binding.ivGroupIconPreview.setImageResource(R.drawable.ic_app_blocker_aesthetic)
     }
 
     private fun chooseIcon() {
@@ -429,6 +439,7 @@ class CreateAppGroupFragment : Fragment() {
     }
 
     private fun updateSelectAppsButton() {
+        showGroupIcon()
         binding.btnSelectApps.text = getString(
             if (autoAddNewApps) R.string.select_apps_count_plus_new else R.string.select_apps_count,
             selectedApps.size
@@ -445,6 +456,7 @@ class CreateAppGroupFragment : Fragment() {
     }
 
     private fun updateWebsitesButton() {
+        showGroupIcon()
         showUsageLimitChoice()
         val count = viewModel.selectedKeywords.size + viewModel.websiteLists.sumOf { it.count } +
             viewModel.websiteCategories.size

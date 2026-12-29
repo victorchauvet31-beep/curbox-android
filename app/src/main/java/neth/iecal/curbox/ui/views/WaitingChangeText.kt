@@ -282,7 +282,6 @@ class WaitingChangeText(private val context: Context) {
         val linesBefore = size
         addValue(R.string.waiting_way_in, wayIn(old), wayIn(new))
         addValue(R.string.warning_external_condition, old.externalUnlockCondition?.label, new.externalUnlockCondition?.label)
-        addValue(R.string.warning_fixed_unlock_duration_input, unlockTime(old), unlockTime(new))
         addValue(
             R.string.warning_wait_before_unlock_input,
             context.getString(R.string.waiting_seconds, old.proceedDelayInSecs),
@@ -326,15 +325,6 @@ class WaitingChangeText(private val context: Context) {
         } else {
             createWarningChallengeOptions(context)[selection.challengeIndex].title
         }
-    }
-
-    /** Null when the unlock time is not up to this setting, like with codes that have their own. */
-    private fun unlockTime(config: AppBlockerWarningScreenConfig): String? = when {
-        config.isProceedDisabled || config.isOnOpenConfig ||
-            config.isQrUnlockRequirementEnabled || config.isNfcUnlockRequirementEnabled ||
-            config.isFriendUnlockRequirementEnabled -> null
-        config.isDynamicIntervalSettingAllowed -> context.getString(R.string.warning_option_choose_time)
-        else -> TimeTools.formatTimeForWidget(config.timeInterval)
     }
 
     private fun unlockLimit(config: AppBlockerWarningScreenConfig): String =

@@ -33,6 +33,7 @@ import neth.iecal.curbox.data.models.PendingSettingsChange
 import neth.iecal.curbox.data.models.GroupStep
 import neth.iecal.curbox.ui.views.WaitingChangeText
 import neth.iecal.curbox.data.models.withHistory
+import neth.iecal.curbox.data.models.AppBlockerWarningScreenConfig
 import neth.iecal.curbox.data.models.ChangeLogEntry
 import neth.iecal.curbox.data.models.stageGroupChanges
 import neth.iecal.curbox.data.models.withGroup
@@ -261,6 +262,44 @@ private class PendingGroupsMigration(private val gson: Gson) : DataMigration<Set
     override suspend fun cleanUp() = Unit
 }
 
+/**
+ * Unlocks once lasted a fixed time set on each warning screen. The time is now always picked when
+ * unlocking, so what was saved before follows, waiting changes included, without a wait.
+ */
+private class AskUnlockTimeMigration(private val gson: Gson) : DataMigration<Settings> {
+    private fun AppBlockerWarningScreenConfig.asking() = copy(isDynamicIntervalSettingAllowed = true)
+
+    private fun migrated(settings: Settings): Settings {
+        val config = settings.settingsChangeDelayConfig2
+        val pending = config.pendingChanges.map { change ->
+            if (change.field != GatedSettingsField.APP_GROUPS.name) return@map change
+            val groups = runCatching {
+                gson.fromJson<List<AppGroup>>(change.newValueJson, object : TypeToken<List<AppGroup>>() {}.type)
+            }.getOrNull() ?: return@map change
+            change.copy(newValueJson = gson.toJson(groups.map {
+                it.copy(warningScreenConfig = it.warningScreenConfig.asking())
+            }))
+        }
+        return settings.copy(
+            blockedAppGroups = settings.blockedAppGroups.map {
+                it.copy(warningScreenConfig = it.warningScreenConfig.asking())
+            },
+            reelBlockerConfig = settings.reelBlockerConfig.copy(
+                warningScreenConfig = settings.reelBlockerConfig.warningScreenConfig.asking()
+            ),
+            settingsChangeDelayConfig2 = config.copy(pendingChanges = pending)
+        )
+    }
+
+    override suspend fun shouldMigrate(currentData: Settings): Boolean =
+        currentData.blockedAppGroups.any { !it.warningScreenConfig.isDynamicIntervalSettingAllowed } ||
+            !currentData.reelBlockerConfig.warningScreenConfig.isDynamicIntervalSettingAllowed
+
+    override suspend fun migrate(currentData: Settings): Settings = migrated(currentData)
+
+    override suspend fun cleanUp() = Unit
+}
+
 class DataStoreManager(private val context: Context) {
     private val gson = Gson()
 
@@ -287,7 +326,8 @@ class DataStoreManager(private val context: Context) {
                         ScheduledUsageConfigMigration(gson),
                         WebsiteListMigration(context.applicationContext, gson),
                         OldUninstallLockMigration(context.applicationContext),
-                        PendingGroupsMigration(Gson())
+                        PendingGroupsMigration(Gson()),
+                        AskUnlockTimeMigration(Gson())
                     ),
                     produceFile = { File(context.applicationContext.filesDir, "datastore/settings.json") }
                 ).also { INSTANCE = it }

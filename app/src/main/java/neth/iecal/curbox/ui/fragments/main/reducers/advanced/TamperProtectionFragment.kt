@@ -365,7 +365,6 @@ class TamperProtectionFragment : Fragment() {
     }
 
     private fun showHistory(history: List<ChangeLogEntry>) {
-        binding.groupHistory.isVisible = history.isNotEmpty()
         val context = requireContext()
         binding.textHistory.text = history.joinToString("\n\n") { entry ->
             val date = DateUtils.formatDateTime(
@@ -381,7 +380,7 @@ class TamperProtectionFragment : Fragment() {
             )
             val field = SettingsChangeDelayUtils.fieldLabel(context, entry.field)
             listOf("$date: $event", field, entry.details).filter { it.isNotEmpty() }.joinToString("\n")
-        }
+        }.ifEmpty { getString(R.string.change_history_empty) }
     }
 
     private fun cancelPending(change: PendingSettingsChange) {

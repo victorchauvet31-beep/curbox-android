@@ -321,8 +321,7 @@ class WarningActivity : AppCompatActivity() {
                             val canChooseTime = canPickUnlockTime(warningScreenConfig) &&
                                 !warningScreenConfig.isQrUnlockRequirementEnabled &&
                                 !warningScreenConfig.isNfcUnlockRequirementEnabled &&
-                                !warningScreenConfig.isFriendUnlockRequirementEnabled &&
-                                warningScreenConfig.isDynamicIntervalSettingAllowed
+                                !warningScreenConfig.isFriendUnlockRequirementEnabled
                             // A challenge gets the user's full attention first. The time is picked on its own step after.
                             isTimeStepPending = canChooseTime && (
                                 warningScreenConfig.isIntentRequirementEnabled ||
@@ -1007,7 +1006,7 @@ class WarningActivity : AppCompatActivity() {
         animateLayoutChange()
         binding.btnLostUnlockMethod.visibility = View.GONE
         binding.btnProceed.setText(R.string.proceed)
-        if (canPickUnlockTime(config) && config.isDynamicIntervalSettingAllowed) {
+        if (canPickUnlockTime(config)) {
             showMinsPicker()
         }
         setPrimaryUnlockActionReady(true)

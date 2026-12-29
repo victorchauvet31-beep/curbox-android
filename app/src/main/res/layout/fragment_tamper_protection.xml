@@ -382,14 +382,13 @@
                 android:orientation="vertical" />
         </LinearLayout>
 
-        <!-- What happened to earlier changes. Hidden until something did -->
+        <!-- What happened to earlier changes -->
         <LinearLayout
             android:id="@+id/group_history"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
-            android:orientation="vertical"
-            android:visibility="gone">
+            android:orientation="vertical">
 
             <TextView
                 android:layout_width="wrap_content"

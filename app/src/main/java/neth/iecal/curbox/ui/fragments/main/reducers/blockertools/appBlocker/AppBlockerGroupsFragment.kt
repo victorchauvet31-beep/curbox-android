@@ -3,6 +3,7 @@ package neth.iecal.curbox.ui.fragments.main.reducers.blockertools.appBlocker
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.graphics.drawable.Drawable
 import android.view.View
 import neth.iecal.curbox.ui.views.GroupIcons
 import androidx.core.view.isVisible
@@ -142,6 +143,13 @@ class AppBlockerGroupsFragment : Fragment() {
         }
     }
 
+    /** Kept, since the list is drawn again often. */
+    private val appIcons = HashMap<String, Drawable?>()
+
+    private fun appIcon(packageName: String): Drawable? = appIcons.getOrPut(packageName) {
+        runCatching { requireContext().packageManager.getApplicationIcon(packageName) }.getOrNull()
+    }
+
     inner class AppGroupAdapter :
         ListAdapter<ListedGroup<AppGroup>, AppGroupAdapter.ViewHolder>(DIFF) {
 
@@ -165,9 +173,9 @@ class AppBlockerGroupsFragment : Fragment() {
             val item = getItem(position)
             val group = item.group
             holder.tvName.text = group.name
-            val picture = GroupIcons.chosen(holder.itemView, group.icon)
-            holder.ivIcon.setImageDrawable(picture)
-            holder.ivIcon.isVisible = picture != null
+            val picture = GroupIcons.of(holder.itemView, group, ::appIcon)
+            if (picture != null) holder.ivIcon.setImageDrawable(picture)
+            else holder.ivIcon.setImageResource(R.drawable.ic_app_blocker_aesthetic)
 
             holder.tvDetails.text = requireContext().appGroupDetails(group)
 
