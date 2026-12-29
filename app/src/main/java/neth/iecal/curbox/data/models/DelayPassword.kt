@@ -47,14 +47,20 @@ fun Settings.withoutPassword(): Settings {
 fun Settings.skipWait(key: String, password: String, nowMs: Long, isLocked: Boolean): Settings? {
     val config = settingsChangeDelayConfig2
     if (key == PASSWORD_KEY || config.isHeldByLock(isLocked)) return null
-    val isChange = config.pendingChanges.any { it.field == key }
+    val isChange = config.pendingChanges.any { it.key == key }
     val isBreak = appBreaks.any { it.batch == key && it.isWaiting(nowMs) }
     if (!isChange && !isBreak) return null
     if (config.passwordHash.isEmpty() || !DelayPassword.matches(password, config.passwordHash)) return null
     return copy(
         settingsChangeDelayConfig2 = config.copy(
-            pendingChanges = config.pendingChanges.map {
-                if (it.field == key) it.copy(appliesAtMs = nowMs) else it
+            pendingChanges = config.pendingChanges.let { pending ->
+                val chosen = pending.firstOrNull { it.key == key }
+                pending.map {
+                    // A group's earlier changes are part of the chosen one, so they start with it.
+                    val isPartOfIt = chosen != null && it.field == chosen.field &&
+                        it.groupId == chosen.groupId && it.requestedAtMs <= chosen.requestedAtMs
+                    if (isPartOfIt) it.copy(appliesAtMs = nowMs) else it
+                }
             }
         ),
         appBreaks = appBreaks.map { if (it.batch == key) it.copy(readyAtMs = nowMs) else it }

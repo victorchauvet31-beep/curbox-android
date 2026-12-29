@@ -173,8 +173,8 @@ class TamperProtectionFragment : Fragment() {
                 val text = WaitingChangeText(requireContext())
                 dataStore.liveAndRequested.map { settings ->
                     settings.requested.settingsChangeDelayConfig2 to GatedSettingsField.values().associate {
-                        it.name to text.summary(it, settings).joinTo(SpannableStringBuilder(), "\n")
-                    }
+                        it.name to (text.summary(it, settings).joinTo(SpannableStringBuilder(), "\n") as CharSequence)
+                    } + text.appGroupSteps(settings)
                 }.flowOn(Dispatchers.Default).collect { (delay, details) ->
                     requestedDelay = delay
                     pendingDetails = details
@@ -319,7 +319,7 @@ class TamperProtectionFragment : Fragment() {
     private fun renderPending() {
         // Rows are only rebuilt when the set of waiting changes moves; other renders
         // just refresh the countdown text in place
-        val key = pendingChanges.joinToString { "${it.field}@${it.appliesAtMs}:${pendingDetails[it.field]}" }
+        val key = pendingChanges.joinToString { "${it.key}@${it.appliesAtMs}:${pendingDetails[it.key]}" }
         if (key != renderedPendingKey) {
             renderedPendingKey = key
             binding.containerPending.removeAllViews()
@@ -328,23 +328,23 @@ class TamperProtectionFragment : Fragment() {
             pendingChanges.forEach { change ->
                 val row = ItemPendingSettingsChangeBinding.inflate(layoutInflater, binding.containerPending, true)
                 row.textPendingName.text = SettingsChangeDelayUtils.fieldLabel(requireContext(), change.field)
-                row.textPendingDetails.text = pendingDetails[change.field]
-                row.textPendingDetails.isVisible = !pendingDetails[change.field].isNullOrEmpty()
+                row.textPendingDetails.text = pendingDetails[change.key]
+                row.textPendingDetails.isVisible = !pendingDetails[change.key].isNullOrEmpty()
                 row.btnCancelPending.setOnClickListener { cancelPending(change) }
                 row.btnPendingPassword.setOnClickListener {
-                    DelayPasswordDialog.ask(this) { dataStore.skipWaitWithPassword(change.field, it) }
+                    DelayPasswordDialog.ask(this) { dataStore.skipWaitWithPassword(change.key, it) }
                 }
-                passwordButtons[change.field] = row.btnPendingPassword
-                countdownViews[change.field] = row.textPendingCountdown
+                passwordButtons[change.key] = row.btnPendingPassword
+                countdownViews[change.key] = row.textPendingCountdown
             }
         }
 
         val now = waitNowMs()
         val heldByLock = liveDelay.isHeldByLock(isLocked)
         pendingChanges.forEach { change ->
-            passwordButtons[change.field]?.isVisible = !heldByLock && liveDelay.passwordHash.isNotEmpty() &&
+            passwordButtons[change.key]?.isVisible = !heldByLock && liveDelay.passwordHash.isNotEmpty() &&
                 change.field != PASSWORD_KEY
-            countdownViews[change.field]?.text = if (heldByLock) {
+            countdownViews[change.key]?.text = if (heldByLock) {
                 getString(R.string.change_delay_held_by_lock)
             } else {
                 getString(
@@ -363,7 +363,11 @@ class TamperProtectionFragment : Fragment() {
 
     private fun cancelPending(change: PendingSettingsChange) {
         viewLifecycleOwner.lifecycleScope.launch {
-            dataStore.cancelPendingSettingsChange(change.field, change.appliesAtMs)
+            if (change.groupId.isEmpty()) {
+                dataStore.cancelPendingSettingsChange(change.field, change.appliesAtMs)
+            } else {
+                dataStore.undoWaitingAppGroup(change.groupId, change.requestedAtMs)
+            }
             Toast.makeText(requireContext(), R.string.change_delay_cancelled_toast, Toast.LENGTH_SHORT).show()
         }
     }

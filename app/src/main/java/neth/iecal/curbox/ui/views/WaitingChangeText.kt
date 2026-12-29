@@ -1,6 +1,7 @@
 package neth.iecal.curbox.ui.views
 
 import android.content.Context
+import android.text.SpannableStringBuilder
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.core.text.bold
@@ -32,6 +33,7 @@ import neth.iecal.curbox.utils.LiveAndRequested
 import neth.iecal.curbox.utils.SettingsChangeDelayUtils
 import neth.iecal.curbox.utils.TimeTools
 import neth.iecal.curbox.utils.WaitingChange
+import neth.iecal.curbox.utils.WaitingStep
 import java.text.DateFormatSymbols
 import java.util.Calendar
 
@@ -165,6 +167,23 @@ class WaitingChangeText(private val context: Context) {
         addValue(R.string.group_name, before.groupName, after.groupName)
         addPerDay(R.string.active_hours, { hours(before.timeConfig, it) }, { hours(after.timeConfig, it) })
     }
+
+    /** What one of a group's waiting changes does. */
+    fun <T> stepDetails(step: WaitingStep<T>, describe: (T, T) -> List<String>): List<String> {
+        val after = step.after ?: return emptyList()
+        val lines = describe(step.before, after)
+        return if (step.change.effect == WaitingChange.Effect.EDIT) lines.orSmallDetails() else lines
+    }
+
+    /** The words for every waiting change to an app group, by its key. */
+    fun appGroupSteps(settings: LiveAndRequested): Map<String, CharSequence> =
+        settings.appGroups().flatMap { item ->
+            item.steps.map { step ->
+                val name = buildSpannedString { bold { append(item.group.name) } }
+                val lines = listOf(name) + effectLine(step.change.effect) + stepDetails(step, ::appGroup)
+                step.key to lines.joinTo(SpannableStringBuilder(), "\n")
+            }
+        }.toMap()
 
     private fun <T> groups(
         items: List<ListedGroup<T>>,

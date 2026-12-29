@@ -30,6 +30,9 @@ import neth.iecal.curbox.data.models.MissedUsageGap
 import neth.iecal.curbox.data.models.KeywordBlocker
 import neth.iecal.curbox.data.models.ManualFocusGroup
 import neth.iecal.curbox.data.models.PendingSettingsChange
+import neth.iecal.curbox.data.models.GroupStep
+import neth.iecal.curbox.data.models.stageGroupChanges
+import neth.iecal.curbox.data.models.withGroup
 import neth.iecal.curbox.data.models.PomodoroPhase
 import neth.iecal.curbox.data.models.PomodoroState
 import neth.iecal.curbox.data.models.Settings
@@ -227,6 +230,34 @@ private class OldUninstallLockMigration(private val context: Context) : DataMigr
     override suspend fun cleanUp() = Unit
 }
 
+/** Older versions held all waiting group changes as one list with one time. */
+private class PendingGroupsMigration(private val gson: Gson) : DataMigration<Settings> {
+    private fun isWholeList(change: PendingSettingsChange) =
+        change.field == GatedSettingsField.APP_GROUPS.name && change.groupId.isEmpty()
+
+    override suspend fun shouldMigrate(currentData: Settings): Boolean =
+        currentData.settingsChangeDelayConfig2.pendingChanges.any(::isWholeList)
+
+    override suspend fun migrate(currentData: Settings): Settings {
+        val config = currentData.settingsChangeDelayConfig2
+        val pending = config.pendingChanges.flatMap { change ->
+            if (!isWholeList(change)) return@flatMap listOf(change)
+            val wanted = runCatching {
+                gson.fromJson<List<AppGroup>>(change.newValueJson, object : TypeToken<List<AppGroup>>() {}.type)
+            }.getOrNull() ?: return@flatMap emptyList()
+            val live = currentData.blockedAppGroups
+            (live + wanted).map { it.id }.distinct().mapNotNull { id ->
+                val next = wanted.find { it.id == id }
+                if (next == live.find { it.id == id }) null
+                else change.copy(newValueJson = gson.toJson(listOfNotNull(next)), groupId = id)
+            }
+        }
+        return currentData.copy(settingsChangeDelayConfig2 = config.copy(pendingChanges = pending))
+    }
+
+    override suspend fun cleanUp() = Unit
+}
+
 class DataStoreManager(private val context: Context) {
     private val gson = Gson()
 
@@ -252,7 +283,8 @@ class DataStoreManager(private val context: Context) {
                     migrations = listOf(
                         ScheduledUsageConfigMigration(gson),
                         WebsiteListMigration(context.applicationContext, gson),
-                        OldUninstallLockMigration(context.applicationContext)
+                        OldUninstallLockMigration(context.applicationContext),
+                        PendingGroupsMigration(Gson())
                     ),
                     produceFile = { File(context.applicationContext.filesDir, "datastore/settings.json") }
                 ).also { INSTANCE = it }
@@ -346,11 +378,21 @@ class DataStoreManager(private val context: Context) {
         }
     }
 
-    suspend fun undoWaitingAppGroup(groupId: String) {
-        val live = settings.first().blockedAppGroups
-        updateGated(GatedSettingsField.APP_GROUPS) {
-            it.blockedAppGroups.withLiveGroup(live, groupId, AppGroup::id)
+    /**
+     * Takes back a waiting change of a group, along with the later ones that build on it.
+     * With no [requestedAtMs], everything waiting for the group.
+     */
+    suspend fun undoWaitingAppGroup(groupId: String, requestedAtMs: Long = 0L) {
+        settingsDataStore.updateData { current ->
+            val config = current.settingsChangeDelayConfig2
+            current.copy(settingsChangeDelayConfig2 = config.copy(
+                pendingChanges = config.pendingChanges.filterNot {
+                    it.field == GatedSettingsField.APP_GROUPS.name && it.groupId == groupId &&
+                        it.requestedAtMs >= requestedAtMs
+                }
+            ))
         }
+        schedulePendingChanges()
     }
 
     // Skips the settings change delay on purpose: it only adds apps, which is stricter.
@@ -461,6 +503,10 @@ class DataStoreManager(private val context: Context) {
 
             for (field in GatedSettingsField.values()) {
                 val newValueJson = syncedFieldValueJson(remoteWithLocalRuntime, field) ?: continue
+                if (field == GatedSettingsField.APP_GROUPS) {
+                    updated = updated.requestingGroups(remoteWithLocalRuntime.blockedAppGroups, isLocked).first
+                    continue
+                }
                 val existingPending = updated.settingsChangeDelayConfig2.pendingChanges
                     .find { it.field == field.name }
                 if (existingPending?.newValueJson == newValueJson) continue
@@ -1050,6 +1096,15 @@ class DataStoreManager(private val context: Context) {
             waitMs = null
             restartedTimer = false
             keptTimer = false
+            if (field == GatedSettingsField.APP_GROUPS) {
+                val isLocked = AntiUninstallBridge.isLocked(context)
+                lockGated = current.settingsChangeDelayConfig2.isHeldByLock(isLocked)
+                @Suppress("UNCHECKED_CAST")
+                val wanted = computeNewValue(overlayPendingChanges(current)) as List<AppGroup>
+                val (result, addedWaitMs) = current.requestingGroups(wanted, isLocked)
+                waitMs = addedWaitMs
+                return@updateData result
+            }
             val newValueJson = gson.toJson(computeNewValue(overlayPendingChanges(current)))
             val proposed = withFieldValue(current, field, newValueJson) ?: return@updateData current
             val delayConfig = current.settingsChangeDelayConfig2
@@ -1137,7 +1192,50 @@ class DataStoreManager(private val context: Context) {
             ))
         }
         val field = runCatching { GatedSettingsField.valueOf(change.field) }.getOrNull() ?: return null
-        return withFieldValue(settings, field, change.newValueJson)
+        if (change.groupId.isEmpty()) return withFieldValue(settings, field, change.newValueJson)
+        val groups = settings.blockedAppGroups.withGroup(change.groupId, decodeGroups(change.newValueJson)?.firstOrNull())
+        return withFieldValue(settings, field, gson.toJson(groups))
+    }
+
+    private fun decodeGroups(json: String): List<AppGroup>? = runCatching {
+        gson.fromJson<List<AppGroup>>(json, object : TypeToken<List<AppGroup>>() {}.type)
+    }.getOrNull()
+
+    /** Puts an edit of the app groups into effect, holding each weaker change back on its own. */
+    private fun Settings.requestingGroups(wanted: List<AppGroup>, isLocked: Boolean): Pair<Settings, Long?> {
+        val config = settingsChangeDelayConfig2
+        val changeDelay = if (config.isEnabled) config.delayMinutes else 0
+        val clock = waitClock.now()
+        val field = GatedSettingsField.APP_GROUPS
+        val (mine, others) = config.pendingChanges.partition { it.field == field.name }
+        val staged = stageGroupChanges(
+            live = blockedAppGroups,
+            steps = mine.map {
+                GroupStep(it.groupId, decodeGroups(it.newValueJson)?.firstOrNull(), it.requestedAtMs, it.appliesAtMs)
+            },
+            requested = overlayPendingChanges(this).blockedAppGroups,
+            wanted = wanted,
+            nowMs = clock.timeMs,
+            isHeldByLock = config.isHeldByLock(isLocked),
+            isSameOrStricter = { old, new -> RestrictionComparator.appGroups(old, new, this.changeDelayMinutes) },
+            waitMinutes = { candidate ->
+                // A group with its own delay can't be weakened any sooner than it can be unlocked.
+                maxOf(changeDelay, weakenedGroupDelay(field, this, copy(blockedAppGroups = candidate)))
+                    .coerceIn(0, SettingsChangeDelayConfig.MAX_DELAY_MINUTES)
+            }
+        )
+        val applied = if (staged.live == blockedAppGroups) this
+        else withFieldValue(this, field, gson.toJson(staged.live)) ?: this
+        val pending = others + staged.steps.map {
+            PendingSettingsChange(
+                field.name, gson.toJson(listOfNotNull(it.group)), it.requestedAtMs, it.appliesAtMs, it.groupId
+            )
+        }
+        val result = applied.copy(
+            waitClock = clock,
+            settingsChangeDelayConfig2 = applied.settingsChangeDelayConfig2.copy(pendingChanges = pending)
+        )
+        return result to staged.addedWaitMs
     }
 
     private fun overlayPendingChanges(settings: Settings): Settings {

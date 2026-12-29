@@ -147,7 +147,7 @@ class AppBlockerGroupsFragment : Fragment() {
             val tvDetails: TextView = view.findViewById(R.id.tv_group_details)
             val tvRemaining: TextView = view.findViewById(R.id.tv_group_remaining)
             val switchActive: SwitchMaterial = view.findViewById(R.id.switch_group_active)
-            val waitingChange: WaitingChangeView = view.findViewById(R.id.waiting_change)
+            val waitingChanges: ViewGroup = view.findViewById(R.id.waiting_changes)
             val waitingBreak: WaitingChangeView = view.findViewById(R.id.waiting_break)
         }
 
@@ -222,8 +222,14 @@ class AppBlockerGroupsFragment : Fragment() {
             }
 
             val changes = WaitingChangeText(requireContext())
-            holder.waitingChange.show(item.waiting, changes.groupDetails(item, changes::appGroup)) {
-                viewModel.undoWaitingChange(group.id)
+            holder.waitingChanges.removeAllViews()
+            item.steps.forEach { step ->
+                val line = layoutInflater.inflate(R.layout.item_waiting_step, holder.waitingChanges, false)
+                    as WaitingChangeView
+                holder.waitingChanges.addView(line)
+                line.show(step.change, changes.stepDetails(step, changes::appGroup)) {
+                    viewModel.undoWaitingChange(group.id, step.requestedAtMs)
+                }
             }
 
             holder.waitingBreak.showBreak(

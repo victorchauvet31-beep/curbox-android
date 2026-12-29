@@ -33,8 +33,16 @@ data class PendingSettingsChange(
     val field: String = "",
     val newValueJson: String = "",
     val requestedAtMs: Long = 0L,
-    val appliesAtMs: Long = 0L
-)
+    val appliesAtMs: Long = 0L,
+    /**
+     * Set for a change to one app group: several can then wait at once, each with its own time.
+     * [newValueJson] holds a list with that group alone, or an empty list to delete it.
+     */
+    val groupId: String = ""
+) {
+    /** Names this very change among all the waiting ones. */
+    val key: String get() = if (groupId.isEmpty()) field else "$field|$groupId|$requestedAtMs"
+}
 
 /**
  * The payload stored when the change delay's own settings are reduced. Kept separate from

@@ -1,6 +1,9 @@
 package neth.iecal.curbox.utils
 
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import neth.iecal.curbox.data.models.AppGroup
+import neth.iecal.curbox.data.models.upgradeLegacyAppGroupConfigs
 import neth.iecal.curbox.data.models.AutoDndGroup
 import neth.iecal.curbox.data.models.GatedSettingsField
 import neth.iecal.curbox.data.models.GrayscaleGroup
@@ -24,7 +27,16 @@ data class WaitingChange(
  * A group as it works right now, with the change that is waiting for it, if any. [next] is the
  * group once that change is live, or null when it will be deleted.
  */
-data class ListedGroup<T>(val group: T, val next: T?, val waiting: WaitingChange?)
+data class ListedGroup<T>(
+    val group: T,
+    val next: T?,
+    val waiting: WaitingChange?,
+    /** Each waiting change on its own, for groups that keep them apart. */
+    val steps: List<WaitingStep<T>> = emptyList()
+)
+
+/** One of several changes waiting for a group, which turns [before] into [after]. */
+data class WaitingStep<T>(val before: T, val after: T?, val change: WaitingChange, val requestedAtMs: Long, val key: String)
 
 /**
  * The settings that are enforced right now next to the ones the user asked for. Switches and lists
@@ -38,8 +50,31 @@ class LiveAndRequested(val live: Settings, val requested: Settings, val isLocked
         else WaitingChange.Effect.EDIT
     )
 
-    fun appGroups() =
+    fun appGroups(): List<ListedGroup<AppGroup>> =
         listGroups(GatedSettingsField.APP_GROUPS, { it.blockedAppGroups }, AppGroup::id, AppGroup::isActive)
+            .map { it.copy(steps = steps(it.group)) }
+
+    private fun steps(group: AppGroup): List<WaitingStep<AppGroup>> {
+        val config = live.settingsChangeDelayConfig2
+        var before = group
+        return config.pendingChanges
+            .filter { it.field == GatedSettingsField.APP_GROUPS.name && it.groupId == group.id }
+            .map { pending ->
+                val after = runCatching {
+                    Gson().fromJson<List<AppGroup>>(
+                        pending.newValueJson, object : TypeToken<List<AppGroup>>() {}.type
+                    ).upgradeLegacyAppGroupConfigs().firstOrNull()
+                }.getOrNull()
+                val effect = when {
+                    after == null -> WaitingChange.Effect.DELETE
+                    before.isActive && !after.isActive -> WaitingChange.Effect.TURN_OFF
+                    else -> WaitingChange.Effect.EDIT
+                }
+                val change = WaitingChange(effect, pending.appliesAtMs, config.isHeldByLock(isLocked), live.waitClock)
+                WaitingStep(before, after, change, pending.requestedAtMs, pending.key)
+                    .also { if (after != null) before = after }
+            }
+    }
 
     fun grayscaleGroups() = listGroups(
         GatedSettingsField.GRAYSCALE_GROUPS, { it.grayscaleGroups }, GrayscaleGroup::groupId, GrayscaleGroup::isActive
@@ -66,16 +101,22 @@ class LiveAndRequested(val live: Settings, val requested: Settings, val isLocked
                 isOn(group) && !isOn(next) -> WaitingChange.Effect.TURN_OFF
                 else -> WaitingChange.Effect.EDIT
             }
-            ListedGroup(group, next, effect?.let { waitingChange(field, it) })
+            ListedGroup(group, next, effect?.let { waitingChange(field, it, idOf(group)) })
         } + groupsOf(requested)
             // Only changes saved by older versions can hold back a whole new group.
             .filter { idOf(it) !in liveIds }
-            .map { ListedGroup(it, it, waitingChange(field, WaitingChange.Effect.EDIT)) }
+            .map { ListedGroup(it, it, waitingChange(field, WaitingChange.Effect.EDIT, idOf(it))) }
     }
 
-    private fun waitingChange(field: GatedSettingsField, effect: WaitingChange.Effect): WaitingChange? {
+    private fun waitingChange(
+        field: GatedSettingsField,
+        effect: WaitingChange.Effect,
+        groupId: String? = null
+    ): WaitingChange? {
         val config = live.settingsChangeDelayConfig2
-        val pending = config.pendingChanges.find { it.field == field.name } ?: return null
+        val pending = config.pendingChanges
+            .find { it.field == field.name && (it.groupId.isEmpty() || groupId == null || it.groupId == groupId) }
+            ?: return null
         return WaitingChange(effect, pending.appliesAtMs, config.isHeldByLock(isLocked), live.waitClock)
     }
 

@@ -200,8 +200,8 @@ class AppBlockerSettingViewModel(application: Application) : AndroidViewModel(ap
         }
     }
 
-    fun undoWaitingChange(groupId: String) {
-        viewModelScope.launch { dataStoreManager.undoWaitingAppGroup(groupId) }
+    fun undoWaitingChange(groupId: String, requestedAtMs: Long) {
+        viewModelScope.launch { dataStoreManager.undoWaitingAppGroup(groupId, requestedAtMs) }
     }
 
     suspend fun hasWaitingChange(groupId: String): Boolean =
