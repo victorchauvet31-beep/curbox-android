@@ -1,4 +1,4 @@
-import { paint, appLink } from './theme.js';
+import { paint } from './theme.js';
 
 const url = location.hash.slice(1);
 const $ = (id) => document.getElementById(id);
@@ -30,7 +30,10 @@ async function show() {
   $('note').hidden = false;
   const canAsk = info.groups.every((group) => !group.fixed);
   $('allow').hidden = !canAsk;
-  if (canAsk) $('allow').href = appLink(info.app, 'allow', { url, groups: info.groups.map((g) => g.id).join(',') });
+  if (canAsk) {
+    // A plain scheme link: Bare holds back the intent: form from this page and shows a warning.
+    $('allow').href = `curbox-site://allow?${new URLSearchParams({ url, groups: info.groups.map((g) => g.id).join(',') })}`;
+  }
 }
 
 chrome.storage.onChanged.addListener(show);
