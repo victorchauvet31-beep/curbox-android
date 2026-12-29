@@ -228,6 +228,14 @@ async function previous(tabId) {
   return url && !(await treatment(url)).page.length ? url : null;
 }
 
+// From here rather than from the block page, which may not open the new tab page itself.
+async function back(tabId) {
+  if (tabId === undefined) return;
+  const url = (await previous(tabId)) || 'chrome://newtab';
+  // Should the browser refuse that too, closing the tab still leaves the blocked page.
+  await chrome.tabs.update(tabId, { url }).catch(() => chrome.tabs.remove(tabId));
+}
+
 chrome.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId === 0) remember(details.tabId, details.url);
 });
@@ -256,9 +264,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     receive(message.data).then(reply);
     return true;
   }
-  if (message.type === 'previous') {
-    previous(sender.tab?.id).then(reply);
-    return true;
+  if (message.type === 'back') {
+    back(sender.tab?.id);
+    return false;
   }
   if (message.type === 'status') {
     status().then(reply);

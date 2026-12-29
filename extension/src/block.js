@@ -5,10 +5,7 @@ const $ = (id) => document.getElementById(id);
 
 try { $('site').textContent = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { /* typed by hand */ }
 
-$('back').addEventListener('click', async () => {
-  const previous = await chrome.runtime.sendMessage({ type: 'previous' });
-  location.replace(previous || 'chrome://newtab');
-});
+$('back').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'back' }));
 
 async function show() {
   const info = await chrome.runtime.sendMessage({ type: 'info', url });
