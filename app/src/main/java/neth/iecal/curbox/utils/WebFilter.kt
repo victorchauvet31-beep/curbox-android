@@ -14,6 +14,8 @@ import neth.iecal.curbox.data.models.FocusBlockMode
 import neth.iecal.curbox.data.models.GroupBreak
 import neth.iecal.curbox.data.models.Settings
 import neth.iecal.curbox.data.models.TimeInterval
+import neth.iecal.curbox.data.models.WebFilterGroup
+import neth.iecal.curbox.data.models.WebFilterSchedule
 import neth.iecal.curbox.data.models.hasWebsites
 import neth.iecal.curbox.data.models.runningFocusGroup
 import java.io.ByteArrayOutputStream
@@ -24,27 +26,6 @@ import java.security.SecureRandom
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.util.zip.GZIPOutputStream
-
-/** The website rules as the extension in extension/ reads them. */
-data class WebFilterGroup(
-    val id: String = "",
-    val name: String = "",
-    val mode: String = "block",
-    val content: String = "page",
-    val entries: List<String> = emptyList(),
-    val categories: List<String> = emptyList(),
-    val exceptions: List<String> = emptyList(),
-    val schedule: WebFilterSchedule? = null,
-    /** Until when an unlock keeps it open, on the phone's clock. */
-    val openUntil: Long = 0L,
-    /** When it stops by itself, or 0. */
-    val until: Long = 0L,
-    /** Can't be asked open from the blocked page, such as a focus session. */
-    val fixed: Boolean = false
-)
-
-/** Intervals in minutes of the day, one list per day from Sunday, or one for every day. */
-data class WebFilterSchedule(val everyday: Boolean = true, val days: List<List<List<Int>>> = emptyList())
 
 object WebFilterRules {
     /** Imported lists travel inside an address, which can only be so long. */
