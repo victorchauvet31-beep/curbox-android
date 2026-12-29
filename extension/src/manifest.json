@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Curbox web filter",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Blocks websites, images and videos with the rules set in Curbox.",
-  "permissions": ["declarativeNetRequest", "declarativeNetRequestWithHostAccess", "storage", "unlimitedStorage", "webNavigation", "tabs", "alarms"],
+  "permissions": ["declarativeNetRequest", "declarativeNetRequestWithHostAccess", "storage", "unlimitedStorage", "webNavigation", "tabs", "alarms", "scripting"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [
@@ -15,6 +15,7 @@
       "match_origin_as_fallback": true
     }
   ],
+  "options_ui": { "page": "status.html", "open_in_tab": true },
   "web_accessible_resources": [
     { "resources": ["block.html"], "matches": ["<all_urls>"] }
   ],

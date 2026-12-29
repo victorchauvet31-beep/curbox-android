@@ -1,0 +1,2 @@
+img, picture, svg image, input[type="image"] { display: none !important; }
+* { background-image: none !important; }

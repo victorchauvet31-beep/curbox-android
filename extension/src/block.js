@@ -14,7 +14,7 @@ async function show() {
   const info = await chrome.runtime.sendMessage({ type: 'info', url });
   if (info.waiting) {
     $('title').textContent = 'Waiting for Curbox';
-    $('note').textContent = 'Websites open once Curbox has sent its rules. Leave this browser open for a moment.';
+    $('note').textContent = 'In Curbox, open the menu of the groups screen and tap Connect Bare Browser.';
     $('note').hidden = false;
     $('allow').hidden = true;
     return;

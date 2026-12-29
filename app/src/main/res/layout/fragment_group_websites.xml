@@ -64,8 +64,10 @@
                 android:id="@+id/content_page"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="64dp"
                 android:layout_weight="1"
+                android:ellipsize="none"
+                android:maxLines="2"
                 android:paddingHorizontal="4dp"
                 android:text="@string/website_content_page" />
 
@@ -73,8 +75,10 @@
                 android:id="@+id/content_videos"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="64dp"
                 android:layout_weight="1"
+                android:ellipsize="none"
+                android:maxLines="2"
                 android:paddingHorizontal="4dp"
                 android:text="@string/website_content_videos" />
 
@@ -82,8 +86,10 @@
                 android:id="@+id/content_media"
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="64dp"
                 android:layout_weight="1"
+                android:ellipsize="none"
+                android:maxLines="2"
                 android:paddingHorizontal="4dp"
                 android:text="@string/website_content_media" />
         </com.google.android.material.button.MaterialButtonToggleGroup>

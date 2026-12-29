@@ -104,6 +104,35 @@ function buildRules(state, now) {
   return rules;
 }
 
+/**
+ * Style sheets the browser puts on the listed websites by itself, so hiding does not depend on
+ * a script running on the page. Paths, words and the ready made lists are left to content.js.
+ */
+function buildStyles(state, now) {
+  const scripts = [];
+  const patterns = (item) => item.wide
+    ? [`*://*.${item.domain}/*`]
+    : [`*://${item.domain}/*`, `*://www.${item.domain}/*`];
+  for (const group of state?.groups || []) {
+    if (!isActive(group, now) || group.content === 'page') continue;
+    const listed = (group.entries || []).map(plainDomain).filter(Boolean);
+    const script = {
+      id: `hide-${scripts.length}`,
+      css: group.content === 'media' ? ['hide-images.css', 'hide-videos.css'] : ['hide-videos.css'],
+      runAt: 'document_start',
+      allFrames: true
+    };
+    if (group.mode === 'allow') {
+      const open = listed.flatMap(patterns).concat(Object.keys(searchPages).map((d) => `*://*.${d}/*`));
+      scripts.push({ ...script, matches: ['http://*/*', 'https://*/*'], excludeMatches: open });
+    } else if (listed.length) {
+      const open = (group.exceptions || []).map(plainDomain).filter(Boolean).flatMap(patterns);
+      scripts.push({ ...script, matches: listed.flatMap(patterns), ...(open.length && { excludeMatches: open }) });
+    }
+  }
+  return scripts;
+}
+
 function categoryRulesets(state, now) {
   const wanted = new Set();
   for (const group of state?.groups || []) {
@@ -125,9 +154,11 @@ async function apply() {
   const now = Date.now();
   const old = await chrome.declarativeNetRequest.getDynamicRules();
   const removeRuleIds = old.map((rule) => rule.id);
+  const errors = [];
   try {
     await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules: buildRules(state, now) });
   } catch (e) {
+    errors.push(`Network rules: ${e.message}`);
     // The script still checks every address, so a rule the browser refuses is only slower.
     console.error('Rules refused', e);
   }
@@ -140,8 +171,21 @@ async function apply() {
         enableRulesetIds: [...wanted].filter((id) => !enabled.has(id)),
         disableRulesetIds: [...enabled].filter((id) => !wanted.has(id))
       });
-    } catch (e) { console.error('Lists refused', e); }
+    } catch (e) {
+      errors.push(`Ready lists: ${e.message}`);
+      console.error('Lists refused', e);
+    }
   }
+
+  try {
+    await chrome.scripting.unregisterContentScripts();
+    const styles = buildStyles(state, now);
+    if (styles.length) await chrome.scripting.registerContentScripts(styles);
+  } catch (e) {
+    errors.push(`Style sheets: ${e.message}`);
+    console.error('Styles refused', e);
+  }
+  await chrome.storage.local.set({ errors, appliedAt: now });
 
   const next = state ? nextChange(state.groups, now) : 0;
   await chrome.alarms.clear('change');
@@ -216,6 +260,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     previous(sender.tab?.id).then(reply);
     return true;
   }
+  if (message.type === 'status') {
+    status().then(reply);
+    return true;
+  }
   if (message.type === 'info') {
     info(message.url).then(reply);
     return true;
@@ -233,6 +281,28 @@ async function receive(data) {
   await chrome.storage.local.set({ key: result.key, state: next });
   await refresh();
   return { ok: true, first: !key, app: next.app, proof: next.proof, theme: next.theme };
+}
+
+/** What the browser holds, to find out why something is or isn't blocked. */
+async function status() {
+  const state = await loadState();
+  const { errors = [], appliedAt = 0 } = await chrome.storage.local.get(['errors', 'appliedAt']);
+  const now = Date.now();
+  return {
+    version: chrome.runtime.getManifest().version,
+    theme: state?.theme,
+    received: state?.version || 0,
+    appliedAt,
+    errors,
+    groups: (state?.groups || []).map((group) => ({
+      name: group.name,
+      mode: group.mode,
+      content: group.content,
+      active: isActive(group, now),
+      sites: group.entries || [],
+      lists: group.categories || []
+    }))
+  };
 }
 
 async function info(url) {
