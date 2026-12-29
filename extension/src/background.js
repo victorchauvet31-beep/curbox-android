@@ -312,6 +312,7 @@ async function info(url) {
   return {
     theme: state.theme,
     app: state.app,
+    proof: state.proof,
     blocked: blocking.length > 0,
     groups: blocking.map((group) => ({ id: group.id, name: group.name, fixed: !!group.fixed }))
   };

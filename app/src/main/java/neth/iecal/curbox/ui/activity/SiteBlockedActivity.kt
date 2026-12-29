@@ -28,6 +28,7 @@ class SiteBlockedActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "site_url"
         const val EXTRA_GROUP_IDS = "site_group_ids"
+        const val EXTRA_ASK_NOW = "site_ask_now"
     }
 
     private lateinit var binding: ActivitySiteBlockedBinding
@@ -41,6 +42,9 @@ class SiteBlockedActivity : AppCompatActivity() {
         val ids = intent.getStringArrayExtra(EXTRA_GROUP_IDS).orEmpty().toSet()
         binding.tvSite.text = SiteAccess.siteOf(url)
         binding.btnBack.setOnClickListener { finish() }
+        // Nothing to show while the request is made, unless it turns out it can't be.
+        val askNow = intent.getBooleanExtra(EXTRA_ASK_NOW, false)
+        binding.root.isVisible = !askNow
 
         val groupId = intent.getStringExtra("result_id")
         binding.btnContinue.isVisible = groupId != null
@@ -55,11 +59,12 @@ class SiteBlockedActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                showChoice(url, ids)
+                showChoice(url, ids, askNow)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 CrashLogger(applicationContext).logNonFatalError(e)
+                binding.root.isVisible = true
             }
         }
     }
@@ -71,10 +76,13 @@ class SiteBlockedActivity : AppCompatActivity() {
         recreate()
     }
 
-    private suspend fun showChoice(url: String, ids: Set<String>) {
+    private suspend fun showChoice(url: String, ids: Set<String>, askNow: Boolean) {
         val dataStore = DataStoreManager(applicationContext)
         val groups = dataStore.settings.first().blockedAppGroups.filter { it.id in ids }
-        if (groups.isEmpty()) return
+        if (groups.isEmpty()) {
+            binding.root.isVisible = true
+            return
+        }
         binding.tvGroups.text = getString(R.string.site_blocked_by, groups.joinToString(", ") { it.name })
         binding.tvGroups.isVisible = true
 
@@ -83,6 +91,11 @@ class SiteBlockedActivity : AppCompatActivity() {
             binding.tvNote.text =
                 getString(R.string.site_blocked_stuck, stuck.joinToString(", ") { it.name })
             binding.tvNote.isVisible = true
+            binding.root.isVisible = true
+            return
+        }
+        if (askNow) {
+            allow(dataStore, url, ids)
             return
         }
         binding.btnAllow.setText(
@@ -126,6 +139,8 @@ class SiteBlockedActivity : AppCompatActivity() {
         } catch (e: Exception) {
             CrashLogger(applicationContext).logNonFatalError(e)
             binding.btnAllow.isEnabled = true
+            binding.btnAllow.isVisible = true
+            binding.root.isVisible = true
         }
     }
 }

@@ -9,8 +9,9 @@ import neth.iecal.curbox.R
 import neth.iecal.curbox.utils.WebFilter
 
 /**
- * Takes the links of the extension's pages. Anything can open them, so nothing changes here
- * without the user: a website is only asked for, on a screen with its own button and delay.
+ * Takes the links of the extension's pages. Anything can open them, so a website is asked for
+ * at once only with the number the extension was sent. Otherwise the user confirms on the next
+ * screen. The delay applies either way.
  */
 class WebFilterLinkActivity : AppCompatActivity() {
 
@@ -38,6 +39,11 @@ class WebFilterLinkActivity : AppCompatActivity() {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                     putExtra(SiteBlockedActivity.EXTRA_URL, url)
                     putExtra(SiteBlockedActivity.EXTRA_GROUP_IDS, groups.toTypedArray())
+                    // The tap on the extension's page was the confirmation.
+                    putExtra(
+                        SiteBlockedActivity.EXTRA_ASK_NOW,
+                        WebFilter.isFromExtension(this@WebFilterLinkActivity, link.getQueryParameter("proof"))
+                    )
                 })
             }
         }

@@ -57,40 +57,29 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
+            android:orientation="vertical"
             app:selectionRequired="true"
             app:singleSelection="true">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/content_page"
                 style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_weight="1"
-                android:ellipsize="none"
-                android:maxLines="2"
-                android:paddingHorizontal="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="@string/website_content_page" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/content_videos"
                 style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_weight="1"
-                android:ellipsize="none"
-                android:maxLines="2"
-                android:paddingHorizontal="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="@string/website_content_videos" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/content_media"
                 style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_weight="1"
-                android:ellipsize="none"
-                android:maxLines="2"
-                android:paddingHorizontal="4dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:text="@string/website_content_media" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
 

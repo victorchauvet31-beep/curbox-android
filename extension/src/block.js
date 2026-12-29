@@ -32,7 +32,7 @@ async function show() {
   $('allow').hidden = !canAsk;
   if (canAsk) {
     // A plain scheme link: Bare holds back the intent: form from this page and shows a warning.
-    $('allow').href = `curbox-site://allow?${new URLSearchParams({ url, groups: info.groups.map((g) => g.id).join(',') })}`;
+    $('allow').href = `curbox-site://allow?${new URLSearchParams({ url, groups: info.groups.map((g) => g.id).join(','), proof: info.proof })}`;
   }
 }
 

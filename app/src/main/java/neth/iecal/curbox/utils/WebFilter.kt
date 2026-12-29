@@ -107,10 +107,15 @@ object WebFilter {
         prefs(context).edit().putBoolean("enabled", true).remove("sent_rules").commit()
     }
 
+    /** Only the extension was sent this number, so a link carrying it comes from its pages. */
+    fun isFromExtension(context: Context, proof: String?): Boolean {
+        val expected = prefs(context).getString("proof", null)
+        return isEnabled(context) && expected != null && proof == expected
+    }
+
     /** The answer must carry the number sent with the rules, so a link alone can't claim it. */
     fun confirmPaired(context: Context, proof: String?): Boolean {
-        val expected = prefs(context).getString("proof", null)
-        if (!isEnabled(context) || expected == null || proof != expected) return false
+        if (!isFromExtension(context, proof)) return false
         prefs(context).edit().putBoolean("paired", true).commit()
         return true
     }
