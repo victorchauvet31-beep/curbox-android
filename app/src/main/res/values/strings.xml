@@ -2374,4 +2374,7 @@
     <string name="change_history_applied">Started</string>
     <string name="change_history_cancelled">Cancelled</string>
     <string name="change_history_empty">Nothing yet</string>
+    <string name="change_history_subtitle">Your last 30 changes</string>
+    <string name="change_history_today">Today</string>
+    <string name="change_history_yesterday">Yesterday</string>
 </resources>

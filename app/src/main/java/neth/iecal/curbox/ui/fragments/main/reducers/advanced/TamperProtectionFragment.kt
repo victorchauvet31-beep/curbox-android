@@ -2,6 +2,7 @@ package neth.iecal.curbox.ui.fragments.main.reducers.advanced
 
 import neth.iecal.curbox.utils.DelayPasswordDialog
 import neth.iecal.curbox.data.models.PASSWORD_KEY
+import neth.iecal.curbox.ui.activity.FragmentActivity
 import neth.iecal.curbox.ui.activity.SelectAppsActivity
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
@@ -42,8 +43,6 @@ import neth.iecal.curbox.BuildConfig
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.GatedSettingsField
 import neth.iecal.curbox.data.models.PendingSettingsChange
-import neth.iecal.curbox.data.models.ChangeLogEntry
-import android.text.format.DateUtils
 import neth.iecal.curbox.data.models.SettingsChangeDelayConfig
 import neth.iecal.curbox.data.models.WaitClock
 import neth.iecal.curbox.databinding.FragmentTamperProtectionBinding
@@ -138,6 +137,12 @@ class TamperProtectionFragment : Fragment() {
         binding.btnHelp.setOnClickListener { showHelp(it) }
         binding.switchAntiUninstall.setOnClickListener { onAntiUninstallClicked() }
         binding.btnProtectedApps.setOnClickListener { chooseProtectedApps() }
+        binding.cardHistory.setOnClickListener {
+            startActivity(
+                Intent(requireContext(), FragmentActivity::class.java)
+                    .putExtra("fragment", ChangeHistoryFragment.FRAGMENT_ID)
+            )
+        }
         binding.btnDelayPassword.setOnClickListener { onDelayPasswordClicked() }
         binding.chipsLoosen.children.forEach { chip ->
             chip.setOnClickListener {
@@ -160,7 +165,6 @@ class TamperProtectionFragment : Fragment() {
                 launch {
                     dataStore.settings.collect { settings ->
                         waitClock = settings.waitClock
-                        showHistory(settings.changeHistory)
                         liveDelay = settings.settingsChangeDelayConfig2
                         binding.btnDelayPassword.setText(
                             if (liveDelay.passwordHash.isEmpty()) R.string.delay_password_set
@@ -362,25 +366,6 @@ class TamperProtectionFragment : Fragment() {
         val now = waitNowMs()
         if (liveDelay.isHeldByLock(isLocked) || pendingChanges.none { it.appliesAtMs <= now }) return
         viewLifecycleOwner.lifecycleScope.launch { dataStore.applyDuePendingChanges() }
-    }
-
-    private fun showHistory(history: List<ChangeLogEntry>) {
-        val context = requireContext()
-        binding.textHistory.text = history.joinToString("\n\n") { entry ->
-            val date = DateUtils.formatDateTime(
-                context, entry.atMs,
-                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
-            )
-            val event = getString(
-                when (entry.event) {
-                    ChangeLogEntry.APPLIED -> R.string.change_history_applied
-                    ChangeLogEntry.CANCELLED -> R.string.change_history_cancelled
-                    else -> R.string.change_history_requested
-                }
-            )
-            val field = SettingsChangeDelayUtils.fieldLabel(context, entry.field)
-            listOf("$date: $event", field, entry.details).filter { it.isNotEmpty() }.joinToString("\n")
-        }.ifEmpty { getString(R.string.change_history_empty) }
     }
 
     private fun cancelPending(change: PendingSettingsChange) {
