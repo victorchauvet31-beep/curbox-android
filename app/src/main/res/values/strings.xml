@@ -2376,5 +2376,12 @@
     <string name="change_history_empty">Nothing yet</string>
     <string name="change_history_subtitle">Your last 30 changes</string>
     <string name="change_history_today">Today</string>
+    <string name="google_screens_title">Google screens</string>
+    <string name="google_screens_subtitle">Screen names for a test</string>
+    <string name="google_screens_help">Open Gemini with the side button and talk to it. Then open the Google app and browse. Come back here, tap Copy and paste the text in your chat. Only screen names are saved, never what is on them.</string>
+    <string name="google_screens_copy">Copy</string>
+    <string name="google_screens_clear">Clear</string>
+    <string name="google_screens_copied">Copied</string>
+    <string name="google_screens_empty">Nothing yet</string>
     <string name="change_history_yesterday">Yesterday</string>
 </resources>

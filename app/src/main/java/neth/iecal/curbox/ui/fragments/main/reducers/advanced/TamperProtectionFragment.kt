@@ -137,6 +137,12 @@ class TamperProtectionFragment : Fragment() {
         binding.btnHelp.setOnClickListener { showHelp(it) }
         binding.switchAntiUninstall.setOnClickListener { onAntiUninstallClicked() }
         binding.btnProtectedApps.setOnClickListener { chooseProtectedApps() }
+        binding.cardGoogleScreens.setOnClickListener {
+            startActivity(
+                Intent(requireContext(), FragmentActivity::class.java)
+                    .putExtra("fragment", GoogleScreensFragment.FRAGMENT_ID)
+            )
+        }
         binding.cardHistory.setOnClickListener {
             startActivity(
                 Intent(requireContext(), FragmentActivity::class.java)

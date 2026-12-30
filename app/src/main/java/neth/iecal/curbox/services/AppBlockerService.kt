@@ -34,6 +34,7 @@ import neth.iecal.curbox.blockers.ReelBlocker
 import neth.iecal.curbox.blockers.ReelScriptRunner
 import neth.iecal.curbox.blockers.uihider.NodePicker
 import neth.iecal.curbox.blockers.uihider.UiHider
+import neth.iecal.curbox.trackers.GoogleScreenRecorder
 import neth.iecal.curbox.trackers.AppUsageTracker
 import neth.iecal.curbox.trackers.GhostAppDetector
 import neth.iecal.curbox.trackers.ReelsCountTracker
@@ -112,6 +113,8 @@ class AppBlockerService : BaseBlockingService() {
         }
     }
 
+    private val googleScreenRecorder by lazy { GoogleScreenRecorder(this) }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         super.onAccessibilityEvent(event)
@@ -142,6 +145,12 @@ class AppBlockerService : BaseBlockingService() {
 
             crashLogger.logNonFatalError(Exception(t))
             Log.e("Usage Tracking", "Usage tracking or mindful message error", t)
+        }
+
+        try {
+            googleScreenRecorder.onEvent(event)
+        } catch (t: Throwable) {
+            crashLogger.logNonFatalError(Exception(t))
         }
 
         val eventCopy = AccessibilityEvent.obtain(event)
