@@ -137,7 +137,25 @@ class KeywordBlocker : BaseBlocker() {
 
     // Returns every active group whose keywords match, preserving activeGroups order so the
     // first group in the list wins the tie-break when more than one would block.
-    private fun findMatchingGroups(urlIdentifier: String): List<AppGroup> {
+    private fun findMatchingGroups(urlIdentifier: String): List<AppGroup> =
+        withoutUnlocked(urlIdentifier, matchingActiveGroups(urlIdentifier))
+
+    /** As with apps, unlocking a group opens its websites in the other groups without priority. */
+    private fun withoutUnlocked(urlIdentifier: String, matches: List<AppGroup>): List<AppGroup> {
+        if (matches.isEmpty()) return matches
+        val clockMs = waitClock.now().timeMs
+        val wallMs = System.currentTimeMillis()
+        val unlocked = appBreaks.filter {
+            it.opensSharedApps && (it.isWholeGroup || it.isWebsites) && it.isRunning(clockMs, wallMs)
+        }.map { it.groupId }.toSet()
+        val isOpened = loadedGroups.any { group ->
+            group.id in unlocked && !group.allowsOnlyWebsites &&
+                groupPatternMap[group.id]?.let { matchesPatterns(it, urlIdentifier) } == true
+        }
+        return if (isOpened) matches.filter { it.isPriority } else matches
+    }
+
+    private fun matchingActiveGroups(urlIdentifier: String): List<AppGroup> {
         detectionCache.get(urlIdentifier)?.let { return it }   // empty list = cached "no match"
 
         val matches = activeGroups.filter { group ->

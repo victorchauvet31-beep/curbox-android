@@ -1,4 +1,4 @@
-import { SYNC_HOST, CATEGORIES, searchPages, normalize, hostOf, isActive, nextChange, evaluate } from './match.js';
+import { SYNC_HOST, CATEGORIES, searchPages, normalize, hostOf, isActive, nextChange, evaluate, isUnlocked, inDomains } from './match.js';
 import { verify } from './verify.js';
 
 const BLOCK_PAGE = chrome.runtime.getURL('block.html');
@@ -46,6 +46,40 @@ function plainDomain(entry) {
 }
 
 const redirect = { type: 'redirect', redirect: { regexSubstitution: `${BLOCK_PAGE}#\\0` } };
+/** Icons of websites, which home screen shortcuts need. Told apart by their usual file names. */
+const ICON_FILES = '^[^?#]*(favicon|apple-touch-icon|android-chrome|mstile|icon[-_]?[0-9]{2,4})[^/?#]*\\.(png|ico|svg|webp)([?#].*)?$';
+
+/** Listed domains that no other group's unlock holds open, unless this group has priority. */
+function stillBlocked(state, group, items, now) {
+  if (group.isPriority || group.fixed) return items;
+  return items.filter((item) => !isUnlocked(state.groups, `https://${item.domain}/`, now, domains));
+}
+
+/** Network rules that open the listed websites of unlocked groups, above the groups without priority. */
+function unlockRules(state, now, add) {
+  const priority = state.groups
+    .filter((group) => (group.isPriority || group.fixed) && isActive(group, now))
+    .flatMap((group) => (group.categories || []).filter((name) => CATEGORIES.includes(name)));
+  for (const group of state.groups) {
+    if (!(group.sharedUntil > now) || group.mode === 'allow') continue;
+    for (const entry of group.entries || []) {
+      const item = plainDomain(entry);
+      // The ready made lists of a priority group stay blocked.
+      if (item && priority.some((name) => inDomains(domains(name), item.domain))) continue;
+      if (item?.wide) {
+        add(4, { type: 'allow' }, { requestDomains: [item.domain], resourceTypes: ['main_frame'] });
+      } else {
+        const text = normalize(String(entry));
+        if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^*?]*)?$/.test(text)) continue;
+        const end = text.includes('/') ? '([/?#].*)?' : '([:/?#].*)?';
+        add(4, { type: 'allow' }, { regexFilter: `^https?://(www\\.)?${escapeRegex(text)}${end}$`, resourceTypes: ['main_frame'] });
+      }
+      const domain = item?.domain || normalize(String(entry)).split('/')[0];
+      add(4, { type: 'allow' }, { initiatorDomains: [domain], resourceTypes: ['media', 'image'] });
+    }
+  }
+}
+
 const escapeRegex = (text) => text.replace(/[.\\+*?^$()[\]{}|]/g, '\\$&');
 
 /**
@@ -63,9 +97,13 @@ function buildRules(state, now) {
     add(1, redirect, { regexFilter: '^https?://.*', excludedRequestDomains: [SYNC_HOST], resourceTypes: mainFrame });
     return rules;
   }
+  add(6, { type: 'allow' }, { regexFilter: ICON_FILES, resourceTypes: ['image'] });
+  unlockRules(state, now, add);
   for (const group of state.groups) {
     if (!isActive(group, now)) continue;
-    const found = (group.entries || []).map(plainDomain).filter(Boolean);
+    // Priority groups stand above what unlocks allow.
+    const level = group.isPriority || group.fixed ? 5 : 3;
+    const found = stillBlocked(state, group, (group.entries || []).map(plainDomain).filter(Boolean), now);
     const wide = found.filter((item) => item.wide).map((item) => item.domain);
     const exact = found.filter((item) => !item.wide).map((item) => item.domain);
     const types = group.content === 'videos' ? ['media'] : ['media', 'image'];
@@ -73,7 +111,7 @@ function buildRules(state, now) {
     if (group.mode === 'allow') {
       const open = [...new Set([...wide, ...exact, ...(group.entries || []).map((e) => normalize(String(e)).replace(/^\*\./, '').split('/')[0]).filter((d) => d.includes('.') && !/[*?]/.test(d))])];
       if (group.content === 'page') {
-        add(3, redirect, {
+        add(level, redirect, {
           regexFilter: '^https?://.*',
           excludedRequestDomains: [...open, ...Object.keys(searchPages), 'google.com', 'google.fr', SYNC_HOST],
           resourceTypes: mainFrame
@@ -81,18 +119,18 @@ function buildRules(state, now) {
       } else {
         const condition = { resourceTypes: types };
         if (open.length) condition.excludedInitiatorDomains = open;
-        add(3, { type: 'block' }, condition);
+        add(level, { type: 'block' }, condition);
       }
       continue;
     }
 
     if (group.content === 'page') {
-      if (wide.length) add(3, redirect, { regexFilter: '^https?://.*', requestDomains: wide, resourceTypes: mainFrame });
+      if (wide.length) add(level, redirect, { regexFilter: '^https?://.*', requestDomains: wide, resourceTypes: mainFrame });
       for (const domain of exact.slice(0, 500)) {
-        add(3, redirect, { regexFilter: `^https?://(www\\.)?${escapeRegex(domain)}([:/?#].*)?$`, resourceTypes: mainFrame });
+        add(level, redirect, { regexFilter: `^https?://(www\\.)?${escapeRegex(domain)}([:/?#].*)?$`, resourceTypes: mainFrame });
       }
     } else if (wide.length || exact.length) {
-      add(3, { type: 'block' }, { initiatorDomains: [...wide, ...exact], resourceTypes: types });
+      add(level, { type: 'block' }, { initiatorDomains: [...wide, ...exact], resourceTypes: types });
     }
     const excepted = (group.exceptions || []).map(plainDomain).filter(Boolean).map((item) => item.domain);
     if (excepted.length && (group.categories || []).length) {
@@ -115,7 +153,7 @@ function buildStyles(state, now) {
     : [`*://${item.domain}/*`, `*://www.${item.domain}/*`];
   for (const group of state?.groups || []) {
     if (!isActive(group, now) || group.content === 'page') continue;
-    const listed = (group.entries || []).map(plainDomain).filter(Boolean);
+    const listed = stillBlocked(state, group, (group.entries || []).map(plainDomain).filter(Boolean), now);
     const script = {
       id: `hide-${scripts.length}`,
       css: group.content === 'media' ? ['hide-images.css', 'hide-videos.css'] : ['hide-videos.css'],
@@ -124,7 +162,10 @@ function buildStyles(state, now) {
     };
     if (group.mode === 'allow') {
       const open = listed.flatMap(patterns).concat(Object.keys(searchPages).map((d) => `*://*.${d}/*`));
-      scripts.push({ ...script, matches: ['http://*/*', 'https://*/*'], excludeMatches: open });
+      const unlocked = group.isPriority || group.fixed ? [] : state.groups
+        .filter((other) => other.sharedUntil > now && other.mode !== 'allow')
+        .flatMap((other) => (other.entries || []).map(plainDomain).filter(Boolean)).flatMap(patterns);
+      scripts.push({ ...script, matches: ['http://*/*', 'https://*/*'], excludeMatches: open.concat(unlocked) });
     } else if (listed.length) {
       const open = (group.exceptions || []).map(plainDomain).filter(Boolean).flatMap(patterns);
       scripts.push({ ...script, matches: listed.flatMap(patterns), ...(open.length && { excludeMatches: open }) });

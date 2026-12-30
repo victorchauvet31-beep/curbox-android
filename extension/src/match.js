@@ -146,6 +146,21 @@ export function isActive(group, nowMs) {
   return isScheduled(group.schedule, nowMs);
 }
 
+/** Whether a list of blocked websites holds this address. */
+function isListed(group, url, host, domains) {
+  return matches(compile(group.entries), url, true)
+    || (group.categories || []).some((name) => inDomains(domains(name), host))
+      && !matches(compile(group.exceptions), url, false);
+}
+
+/** Whether the unlock of a group opens this address for the others without priority. */
+export function isUnlocked(groups, rawUrl, nowMs, domains) {
+  const host = hostOf(rawUrl);
+  const url = normalize(rawUrl);
+  return groups.some((group) => group.sharedUntil > nowMs && group.mode !== 'allow'
+    && isListed(group, url, host, domains));
+}
+
 /**
  * What the groups do to this address. domains(name) gives the set of a ready made list.
  * page lists the groups that block the whole page.
@@ -156,15 +171,16 @@ export function evaluate(groups, rawUrl, nowMs, domains) {
   if (!host || !host.includes('.') || host === SYNC_HOST) return result;
   const url = normalize(rawUrl);
   const rest = url.slice(url.split(/[/?#]/)[0].length);
+  const unlocked = isUnlocked(groups, rawUrl, nowMs, domains);
   for (const group of groups) {
     if (!isActive(group, nowMs)) continue;
+    // A focus session can't be opened by an unlock either.
+    if (unlocked && !group.isPriority && !group.fixed) continue;
     let hit;
     if (group.mode === 'allow') {
       hit = !isSearchPage(host.replace(/^www\./, ''), rest) && !matches(compile(group.entries), url, false);
     } else {
-      hit = matches(compile(group.entries), url, true)
-        || (group.categories || []).some((name) => inDomains(domains(name), host))
-          && !matches(compile(group.exceptions), url, false);
+      hit = isListed(group, url, host, domains);
     }
     if (!hit) continue;
     if (group.content === 'page') result.page.push(group);

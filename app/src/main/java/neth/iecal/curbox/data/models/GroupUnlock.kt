@@ -1,5 +1,7 @@
 package neth.iecal.curbox.data.models
 
+import neth.iecal.curbox.utils.SiteIcons
+
 /** An NFC tag, QR code or goal that has to be shown before the group can be unlocked. */
 val AppBlockerWarningScreenConfig.hasUnlockTask: Boolean
     get() = isQrUnlockRequirementEnabled || isNfcUnlockRequirementEnabled || externalUnlockCondition != null
@@ -50,13 +52,34 @@ fun Settings.withActivationWaits(before: Settings, nowMs: Long): Settings {
         val oldApps = if (old?.isActive == true) old.selectedPackages.toSet() else emptySet()
         val added = if (group.isActive) group.selectedPackages.filterNot(oldApps::contains).toSet()
         else emptySet()
+        // Websites the same way, leaving aside lists of allowed ones.
+        val oldSites = if (old?.isActive == true && !old.allowsOnlyWebsites) old.selectedKeywords.toSet() else emptySet()
+        val addedSites = if (group.isActive && !group.allowsOnlyWebsites) {
+            group.selectedKeywords.filterNot(oldSites::contains)
+        } else {
+            emptyList()
+        }
         val longest = before.blockedAppGroups
             .filter { other ->
                 other.id != group.id && other.isActive && !other.isPriority &&
-                    other.selectedPackages.any(added::contains)
+                    (other.selectedPackages.any(added::contains) ||
+                        !other.allowsOnlyWebsites && sharesWebsite(addedSites, other.selectedKeywords))
             }
             .maxOfOrNull { it.unlockDelayMinutes(changeDelay) } ?: 0
         val wait = if (longest > group.unlockDelayMinutes(changeDelay)) nowMs + longest * 60_000L else 0L
         group.copy(unlockableAtMs = maxOf(old?.unlockableAtMs ?: 0L, wait))
     })
+}
+
+/** Whether an entry of [added] points at a website, or uses a word, that [held] already has. */
+private fun sharesWebsite(added: List<String>, held: List<String>): Boolean {
+    if (added.isEmpty()) return false
+    val words = held.map { it.trim().lowercase() }.toHashSet()
+    val hosts = held.mapNotNull(SiteIcons::host)
+    return added.any { entry ->
+        val host = SiteIcons.host(entry)
+        entry.trim().lowercase() in words || host != null && hosts.any {
+            host == it || host.endsWith(".$it") || it.endsWith(".$host")
+        }
+    }
 }

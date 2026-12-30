@@ -17,7 +17,11 @@ data class WebFilterGroup(
     /** When it stops by itself, or 0. */
     val until: Long = 0L,
     /** Can't be asked open from the blocked page, such as a focus session. */
-    val fixed: Boolean = false
+    val fixed: Boolean = false,
+    /** Keeps blocking what an unlock of another group would open. */
+    val isPriority: Boolean = false,
+    /** Until when its unlock also opens its websites in other groups, on the phone's clock. */
+    val sharedUntil: Long = 0L
 )
 
 /** Intervals in minutes of the day, one list per day from Sunday, or one for every day. */

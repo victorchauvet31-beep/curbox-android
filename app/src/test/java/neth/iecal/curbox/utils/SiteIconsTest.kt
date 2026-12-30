@@ -1,10 +1,22 @@
 package neth.iecal.curbox.utils
 
+import neth.iecal.curbox.data.models.AppGroup
+import neth.iecal.curbox.data.models.Settings
+import neth.iecal.curbox.data.models.withActivationWaits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SiteIconsTest {
+    @Test
+    fun aNewGroupWaitsForAWebsiteHeldElsewhere() {
+        val held = AppGroup(id = "a", isActive = true, selectedKeywords = listOf("youtube.com"), hasCustomDelay = true, delayMinutes = 60)
+        val added = AppGroup(id = "b", isActive = true, selectedKeywords = listOf("*.youtube.com"), hasCustomDelay = true)
+        val before = Settings(blockedAppGroups = listOf(held))
+        val after = before.copy(blockedAppGroups = listOf(held, added)).withActivationWaits(before, 1_000L)
+        assertEquals(1_000L + 3_600_000L, after.blockedAppGroups[1].unlockableAtMs)
+    }
+
     @Test
     fun findsTheWebsiteOfAnEntry() {
         assertEquals("youtube.com", SiteIcons.host("*.youtube.com"))

@@ -50,7 +50,9 @@ object WebFilterRules {
                 categories = group.websiteCategories,
                 exceptions = group.websiteExceptions,
                 schedule = schedule(group),
-                openUntil = openUntil(settings.appBreaks, group.id, clockMs, wallMs)
+                openUntil = openUntil(settings.appBreaks, group.id, clockMs, wallMs),
+                isPriority = group.isPriority,
+                sharedUntil = openUntil(settings.appBreaks.filter { it.opensSharedApps }, group.id, clockMs, wallMs)
             )
         }
         val focus = settings.runningFocusGroup()?.takeIf { it.keywords.isNotEmpty() } ?: return rules
