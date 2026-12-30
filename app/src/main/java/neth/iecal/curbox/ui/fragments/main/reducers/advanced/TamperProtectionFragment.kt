@@ -137,11 +137,14 @@ class TamperProtectionFragment : Fragment() {
         binding.btnHelp.setOnClickListener { showHelp(it) }
         binding.switchAntiUninstall.setOnClickListener { onAntiUninstallClicked() }
         binding.btnProtectedApps.setOnClickListener { chooseProtectedApps() }
-        binding.cardGoogleScreens.setOnClickListener {
-            startActivity(
-                Intent(requireContext(), FragmentActivity::class.java)
-                    .putExtra("fragment", GoogleScreensFragment.FRAGMENT_ID)
-            )
+        binding.waitingGoogleAssistantOnly.bindTo(viewLifecycleOwner, GatedSettingsField.GOOGLE_ASSISTANT_ONLY)
+        binding.switchGoogleAssistantOnly.setOnClickListener {
+            val wanted = binding.switchGoogleAssistantOnly.isChecked
+            viewLifecycleOwner.lifecycleScope.launch {
+                dataStore.updateGoogleAssistantOnly(wanted)
+                // A change that has to wait leaves the switch showing what is enforced.
+                binding.switchGoogleAssistantOnly.isChecked = dataStore.settings.first().isGoogleAssistantOnly
+            }
         }
         binding.cardHistory.setOnClickListener {
             startActivity(
@@ -171,6 +174,7 @@ class TamperProtectionFragment : Fragment() {
                 launch {
                     dataStore.settings.collect { settings ->
                         waitClock = settings.waitClock
+                        binding.switchGoogleAssistantOnly.isChecked = settings.isGoogleAssistantOnly
                         liveDelay = settings.settingsChangeDelayConfig2
                         binding.btnDelayPassword.setText(
                             if (liveDelay.passwordHash.isEmpty()) R.string.delay_password_set

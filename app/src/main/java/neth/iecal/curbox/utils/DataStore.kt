@@ -536,6 +536,7 @@ class DataStoreManager(private val context: Context) {
                 isAppUsageTrackingEnabled = current.isAppUsageTrackingEnabled,
                 isWebsiteUsageTrackingEnabled = current.isWebsiteUsageTrackingEnabled,
                 isLauncherSuspensionEnabled = current.isLauncherSuspensionEnabled,
+                isGoogleAssistantOnly = current.isGoogleAssistantOnly,
                 mindfulMessageConfig = current.mindfulMessageConfig,
                 sipStretchConfig = current.sipStretchConfig,
                 scheduledNotificationsConfig = current.scheduledNotificationsConfig,
@@ -801,6 +802,10 @@ class DataStoreManager(private val context: Context) {
 
     suspend fun updateLauncherSuspensionEnabled(isEnabled: Boolean) {
         updateGated(GatedSettingsField.LAUNCHER_SUSPENSION) { isEnabled }
+    }
+
+    suspend fun updateGoogleAssistantOnly(isEnabled: Boolean) {
+        updateGated(GatedSettingsField.GOOGLE_ASSISTANT_ONLY) { isEnabled }
     }
 
     suspend fun updateProtectedApps(packages: List<String>) {
@@ -1373,6 +1378,9 @@ class DataStoreManager(private val context: Context) {
                 GatedSettingsField.LAUNCHER_SUSPENSION -> settings.copy(
                     isLauncherSuspensionEnabled = gson.fromJson(valueJson, Boolean::class.java)
                 )
+                GatedSettingsField.GOOGLE_ASSISTANT_ONLY -> settings.copy(
+                    isGoogleAssistantOnly = gson.fromJson(valueJson, Boolean::class.java)
+                )
                 GatedSettingsField.PROTECTED_APPS -> settings.copy(
                     protectedApps = gson.fromJson(valueJson, object : TypeToken<List<String>>() {}.type)
                 )
@@ -1406,6 +1414,7 @@ class DataStoreManager(private val context: Context) {
                 GatedSettingsField.WEBSITE_USAGE_TRACKING -> settings.isWebsiteUsageTrackingEnabled
                 GatedSettingsField.LAUNCHER_SUSPENSION -> settings.isLauncherSuspensionEnabled
                 GatedSettingsField.PROTECTED_APPS -> settings.protectedApps
+                GatedSettingsField.GOOGLE_ASSISTANT_ONLY -> settings.isGoogleAssistantOnly
                 GatedSettingsField.CHANGE_DELAY -> SettingsChangeDelayPrefs(
                     isEnabled = settings.settingsChangeDelayConfig2.isEnabled,
                     delayMinutes = settings.settingsChangeDelayConfig2.delayMinutes.coerceIn(

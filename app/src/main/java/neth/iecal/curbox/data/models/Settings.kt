@@ -51,6 +51,8 @@ data class Settings(
     val askToSetUpLockAgain: Boolean = false,
     /** Apps the Commitment Lock app keeps installed. Removing one waits out the change delay. */
     val protectedApps: List<String> = listOf(),
+    /** Of the Google app, only the assistant panel may open. Turning it off waits out the change delay. */
+    val isGoogleAssistantOnly: Boolean = false,
     /** Time given ahead for blocked apps. Never restored from a backup. */
     /** How often each app was unlocked from Curbox. */
     val unlockCounts: Map<String, Int> = emptyMap(),

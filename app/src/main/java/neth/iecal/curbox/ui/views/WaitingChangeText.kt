@@ -90,7 +90,8 @@ class WaitingChangeText(private val context: Context) {
             GatedSettingsField.REEL_COUNTER,
             GatedSettingsField.APP_USAGE_TRACKING,
             GatedSettingsField.WEBSITE_USAGE_TRACKING,
-            GatedSettingsField.LAUNCHER_SUSPENSION -> emptyList()
+            GatedSettingsField.LAUNCHER_SUSPENSION,
+            GatedSettingsField.GOOGLE_ASSISTANT_ONLY -> emptyList()
         }
         val isEdit = settings.waitingChange(field)?.effect == WaitingChange.Effect.EDIT
         return if (isEdit) lines.orSmallDetails() else lines

@@ -90,6 +90,8 @@ object RestrictionComparator {
                     !current.isLauncherSuspensionEnabled || proposed.isLauncherSuspensionEnabled
                 GatedSettingsField.PROTECTED_APPS ->
                     proposed.protectedApps.containsAll(current.protectedApps)
+                GatedSettingsField.GOOGLE_ASSISTANT_ONLY ->
+                    !current.isGoogleAssistantOnly || proposed.isGoogleAssistantOnly
                 GatedSettingsField.CHANGE_DELAY -> {
                     // While unlocked, "After I unlock" holds nothing, so dropping it is not weaker
                     val old = current.settingsChangeDelayConfig2

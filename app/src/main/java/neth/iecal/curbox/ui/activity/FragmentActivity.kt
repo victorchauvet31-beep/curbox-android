@@ -125,7 +125,6 @@ class FragmentActivity : AppCompatActivity() {
             neth.iecal.curbox.ui.fragments.main.reducers.anti_stimulants.urge_surf.UrgeSurfFragment.FRAGMENT_ID,
             neth.iecal.curbox.ui.fragments.main.reducers.api.ApiFragment.FRAGMENT_ID,
             TamperProtectionFragment.FRAGMENT_ID,
-            neth.iecal.curbox.ui.fragments.main.reducers.advanced.GoogleScreensFragment.FRAGMENT_ID,
             neth.iecal.curbox.ui.fragments.main.reducers.advanced.ChangeHistoryFragment.FRAGMENT_ID,
             ServiceProtectionFragment.FRAGMENT_ID -> {
                 // Hide bottom nav for these standalone fragments
@@ -154,7 +153,6 @@ class FragmentActivity : AppCompatActivity() {
                     neth.iecal.curbox.ui.fragments.main.reducers.api.ApiFragment.FRAGMENT_ID -> neth.iecal.curbox.ui.fragments.main.reducers.api.ApiFragment()
                     // Sync removed
                     TamperProtectionFragment.FRAGMENT_ID -> TamperProtectionFragment()
-                    neth.iecal.curbox.ui.fragments.main.reducers.advanced.GoogleScreensFragment.FRAGMENT_ID -> neth.iecal.curbox.ui.fragments.main.reducers.advanced.GoogleScreensFragment()
                     neth.iecal.curbox.ui.fragments.main.reducers.advanced.ChangeHistoryFragment.FRAGMENT_ID -> neth.iecal.curbox.ui.fragments.main.reducers.advanced.ChangeHistoryFragment()
                     ServiceProtectionFragment.FRAGMENT_ID -> ServiceProtectionFragment()
                     else -> AccessibilityGuide()

@@ -130,6 +130,7 @@ class LiveAndRequested(val live: Settings, val requested: Settings, val isLocked
         GatedSettingsField.APP_USAGE_TRACKING -> isAppUsageTrackingEnabled
         GatedSettingsField.WEBSITE_USAGE_TRACKING -> isWebsiteUsageTrackingEnabled
         GatedSettingsField.LAUNCHER_SUSPENSION -> isLauncherSuspensionEnabled
+        GatedSettingsField.GOOGLE_ASSISTANT_ONLY -> isGoogleAssistantOnly
         // These have no single switch, so a waiting change to them is always an edit.
         GatedSettingsField.APP_GROUPS,
         GatedSettingsField.AUTO_DND_GROUPS,
