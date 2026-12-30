@@ -35,6 +35,7 @@ import neth.iecal.curbox.blockers.ReelBlocker
 import neth.iecal.curbox.blockers.ReelScriptRunner
 import neth.iecal.curbox.blockers.uihider.NodePicker
 import neth.iecal.curbox.blockers.uihider.UiHider
+import neth.iecal.curbox.trackers.GoogleScreenRecorder
 import neth.iecal.curbox.trackers.AppUsageTracker
 import neth.iecal.curbox.trackers.GhostAppDetector
 import neth.iecal.curbox.trackers.ReelsCountTracker
@@ -51,6 +52,9 @@ class AppBlockerService : BaseBlockingService() {
     private val appBlocker: AppBlocker = AppBlocker(launcherSuspender)
     private val windowGuard = WindowGuard(appBlocker)
     private val googleAssistantOnly = GoogleAssistantOnly()
+    private val googleScreenRecorder by lazy {
+        GoogleScreenRecorder(this) { crashLogger.logNonFatalError(it) }
+    }
     private val focusModeBlocker = FocusModeBlocker()
     private val autoDnd = AutoDnd()
     private val reelBlocker = ReelBlocker()
@@ -145,6 +149,12 @@ class AppBlockerService : BaseBlockingService() {
 
             crashLogger.logNonFatalError(Exception(t))
             Log.e("Usage Tracking", "Usage tracking or mindful message error", t)
+        }
+
+        try {
+            googleScreenRecorder.onEvent(event)
+        } catch (t: Throwable) {
+            crashLogger.logNonFatalError(Exception(t))
         }
 
         val eventCopy = AccessibilityEvent.obtain(event)
@@ -318,6 +328,7 @@ class AppBlockerService : BaseBlockingService() {
         cleanupFeature("reel blocker") { reelBlocker.removeReceivers() }
         cleanupFeature("window guard") { windowGuard.onDestroy() }
         cleanupFeature("Google assistant only") { googleAssistantOnly.onDestroy() }
+        cleanupFeature("Google panel recorder") { googleScreenRecorder.onDestroy() }
         cleanupFeature("app blocker") { appBlocker.onDestroy() }
         cleanupFeature("keyword blocker") { keywordBlocker.removeReceivers() }
         cleanupFeature("web filter") { webFilterSender.onDestroy() }

@@ -2376,6 +2376,13 @@
     <string name="change_history_empty">Nothing yet</string>
     <string name="change_history_subtitle">Your last 30 changes</string>
     <string name="change_history_today">Today</string>
+    <string name="google_screens_title">Google panel</string>
+    <string name="google_screens_subtitle">What the panel is made of, for a test</string>
+    <string name="google_screens_help">Tap Clear. Open Gemini with the side button and ask for a video. Wait ten seconds, close it, come back here and tap Copy. Only element types and sizes are saved, never any text.</string>
+    <string name="google_screens_copy">Copy</string>
+    <string name="google_screens_clear">Clear</string>
+    <string name="google_screens_copied">Copied</string>
+    <string name="google_screens_empty">Nothing yet</string>
     <string name="google_assistant_only_title">Google: assistant only</string>
     <string name="google_assistant_only_description">The voice assistant panel stays open. Every other screen of the Google app sends you home. Do not put Google in a blocked group, or the panel is blocked too.</string>
     <string name="google_assistant_only_blocked">Only the assistant panel can open</string>

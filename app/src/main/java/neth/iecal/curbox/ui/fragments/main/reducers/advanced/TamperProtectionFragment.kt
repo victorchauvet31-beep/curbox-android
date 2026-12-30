@@ -146,6 +146,12 @@ class TamperProtectionFragment : Fragment() {
                 binding.switchGoogleAssistantOnly.isChecked = dataStore.settings.first().isGoogleAssistantOnly
             }
         }
+        binding.cardGoogleScreens.setOnClickListener {
+            startActivity(
+                Intent(requireContext(), FragmentActivity::class.java)
+                    .putExtra("fragment", GoogleScreensFragment.FRAGMENT_ID)
+            )
+        }
         binding.cardHistory.setOnClickListener {
             startActivity(
                 Intent(requireContext(), FragmentActivity::class.java)
